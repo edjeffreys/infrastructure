@@ -11,10 +11,11 @@ SLZB-06U ◀──tcp 6638── zigbee2mqtt ──mqtts 8883──▶ mqtt.skaa
 
 ## The PVC is the network
 
-`zigbee2mqtt-data` holds `configuration.yaml` with the **network key, PAN ID
+`zigbee2mqtt-data-local` holds `configuration.yaml` with the **network key, PAN ID
 and extended PAN ID**, plus `database.db` (every paired device) and
 `coordinator_backup.json`. Lose it and every device has to be re-paired by hand.
-That is why it opts in to Longhorn's daily backup.
+It is on `proxmox-local`, which has no backup of its own, so until one is set up
+keep a copy of those three files somewhere safe.
 
 The init container copies `configuration.yaml` from the `zigbee2mqtt-seed`
 ConfigMap **only if no file exists**. The seed says `GENERATE`, and zigbee2mqtt

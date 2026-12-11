@@ -80,7 +80,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: zigbee2mqtt-data
+            claimName: zigbee2mqtt-data-local
         - name: seed
           configMap:
             name: zigbee2mqtt-seed
