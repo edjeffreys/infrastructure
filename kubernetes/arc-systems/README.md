@@ -315,7 +315,7 @@ unrelated to the change that caused it.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `mount.nfs: access denied` | work volume on `nfs` | `storageClassName: longhorn` |
+| `mount.nfs: access denied` | work volume on `nfs` | `storageClassName: proxmox-local` |
 | job fails in ~1s, no steps, no logs | volume root-owned, runner is uid 1001 | `securityContext.fsGroup: 1001` |
 | `Jobs without a job container are forbidden` | Kubernetes mode makes `container:` mandatory | `ACTIONS_RUNNER_REQUIRE_JOB_CONTAINER: "false"` |
 

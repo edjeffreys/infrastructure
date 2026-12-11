@@ -18,19 +18,19 @@ maxRunners: 4
 # the in-cluster buildkitd (kubernetes/buildkit) — no Docker daemon here.
 containerMode:
   type: "kubernetes"
-  # longhorn, not nfs: ARC's Kubernetes-mode hook pins the job-container pod
+  # Block, not nfs: ARC's Kubernetes-mode hook pins the job-container pod
   # to the runner pod's node, so ReadWriteOnce is safe.
-  # Per-job scratch, so one replica.
+  # Per-job scratch, so unreplicated proxmox-local is enough.
   kubernetesModeWorkVolumeClaim:
     accessModes: ["ReadWriteOnce"]
-    storageClassName: "longhorn-single"
+    storageClassName: "proxmox-local"
     resources:
       requests:
         storage: 5Gi
 
 template:
   spec:
-    # The longhorn work volume arrives owned by root and the runner is uid
+    # The block work volume arrives owned by root and the runner is uid
     # 1001, so without this it cannot write _work and dies before the first
     # step — no steps, no logs. nfs never needed it; the export squashed
     # ownership server-side.

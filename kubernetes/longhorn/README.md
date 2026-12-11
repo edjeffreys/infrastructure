@@ -73,9 +73,9 @@ and Postgres replays WAL on restore exactly as it would after a power cut.
 
 **Deliberately not backed up**: `pinchflat-config` and Grafana (low value, the
 user's choice), the Prometheus TSDB (compaction rewrites blocks, so every
-incremental would be close to a full copy), NATS JetStream and
-`buildkit-cache-single` (rebuildable), ARC runner work volumes (ephemeral, no
-PVC), and every `nfs`-class PVC (already on TrueNAS).
+incremental would be close to a full copy), NATS JetStream (rebuildable), and
+every `nfs`-class PVC (already on TrueNAS). The buildkit cache and ARC work
+volumes have moved to `proxmox-local`.
 
 Recurring jobs skip detached volumes
 (`allow-recurring-job-while-volume-detached: false`). A volume whose workload

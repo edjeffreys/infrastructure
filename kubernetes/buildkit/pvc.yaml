@@ -4,12 +4,12 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: buildkit-cache-single
+  name: buildkit-cache
   namespace: buildkit
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: longhorn-single
+  storageClassName: proxmox-local
   resources:
     requests:
       storage: 10Gi

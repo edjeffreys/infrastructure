@@ -331,8 +331,9 @@ Three storage classes — pick per workload:
   emby-config, mealie, paperless data, and all arr-stack `-config` volumes.
 - **`proxmox-local`** (CSI driver `csi.proxmox.sinextra.dev`, `kubernetes/proxmox-csi`): each PV
   is an LVM-thin volume on `local-lvm`, hot-plugged into the worker VM running the pod, so it
-  follows the pod between VMs. No replication, RWO only. Replacing `longhorn`; nothing is on
-  it yet. Workers carry `ignore_changes = [disk]` in Terraform, or an apply would detach PVs.
+  follows the pod between VMs. No replication, RWO only. Replacing `longhorn`; so far it
+  holds the buildkit cache and the ARC work volumes. Workers carry `ignore_changes = [disk]`
+  in Terraform, or an apply would detach PVs.
 
 **Longhorn layout/gotcha**: Longhorn data lives at `/var/lib/longhorn/` on each *worker* VM
 (standard + PIA), ~62 GiB per VM, XFS, ~5.7 GiB reserved. All worker VMs sit on the **single
