@@ -125,6 +125,23 @@ locals {
 
 # --- Talos Standard Worker ---
 
+# A raw hostpci id can only be set by root@pam; a mapping only needs Mapping.Use,
+# which the apply token has.
+resource "proxmox_hardware_mapping_pci" "igpu" {
+  name    = "igpu"
+  comment = "Alder Lake-P iGPU, passed through to talos-worker-0 for Plex"
+  map = [
+    {
+      id           = "8086:46a6"
+      node         = local.pve_node
+      path         = "0000:00:02.0"
+      iommu_group  = 0
+      # The MS-01 firmware leaves the iGPU's subsystem unset; this is what Proxmox reads.
+      subsystem_id = "0000:0000"
+    },
+  ]
+}
+
 resource "proxmox_virtual_environment_vm" "talos-worker-0" {
   name      = "talos-worker-0"
   node_name = local.pve_node
@@ -178,10 +195,10 @@ resource "proxmox_virtual_environment_vm" "talos-worker-0" {
   # the host's i915 holds it and the VM refuses to start. Passthrough also pins
   # the whole 8 GiB of guest RAM in the host; it is no longer reclaimable.
   hostpci {
-    device = "hostpci0"
-    id     = "0000:00:02.0"
-    pcie   = true
-    rombar = true
+    device  = "hostpci0"
+    mapping = proxmox_hardware_mapping_pci.igpu.name
+    pcie    = true
+    rombar  = true
   }
 
   network_device {
