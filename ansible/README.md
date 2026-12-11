@@ -42,7 +42,7 @@ The playbook reads these at run time and never writes them to the repo:
 | Read from | Used for |
 |---|---|
 | `op://Secrets/MQTT Users/proxmox` | the MQTT password |
-| `op://<op_host_vault>/Proxmox PVC backup/{RESTIC_PASSWORD,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY}` | restic and Garage. Set `op_host_vault` in `inventory.yaml` (default `Private`) |
+| `op://<op_host_vault>/Proxmox PVC backup/{RESTIC_PASSWORD,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY}` | restic and Garage. Set by `op_host_vault` in `inventory.yaml` (`Secrets`) |
 | `kubectl -n cluster-access get secret pvc-backup-token` | the read-only PV token and cluster CA |
 
 Tasks that handle these carry `no_log`, so their values stay out of the
