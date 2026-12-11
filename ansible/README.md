@@ -22,7 +22,7 @@ You need:
 - `ansible-core`;
 - `op`, signed in;
 - `kubectl`, pointed at the cluster;
-- `ssh root@10.0.0.2` working.
+- `ssh root@proxmox-mini-1.tail5f17e.ts.net` working (over the tailnet).
 
 ```bash
 cd ansible

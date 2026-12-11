@@ -10,3 +10,5 @@
     enabled: true
     state: started
     daemon_reload: true
+  # In check mode the unit was never written.
+  ignore_errors: "{{ ansible_check_mode }}"
