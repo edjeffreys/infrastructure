@@ -7,6 +7,8 @@ source "${PVC_BACKUP_ENV:-/etc/pvc-backup/env}"
 export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 export AWS_DEFAULT_REGION=garage
 export RESTIC_CACHE_DIR=/var/cache/restic
+# The lock on fd 9 is inherited by every LVM command, which warns about it each time.
+export LVM_SUPPRESS_FD_WARNINGS=1
 
 VG=pve
 POOL=data
