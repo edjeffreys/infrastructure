@@ -54,10 +54,8 @@ kubernetes/            — one directory per app, named after its Kustomization
   claude-agent/          — in-cluster read-only diagnostic agent; see its README
   cluster-access/        — ServiceAccount + token for second-device kubeconfigs
   cnpg/                  — CloudNativePG operator
-  descheduler/           — node rebalancing
   emby/                  — media server
   flux-system/           — Cilium policies for Flux's own namespace; see its README
-  goldilocks/            — VPA recommendation dashboard
   homeassistant/         — ExternalName proxy to Home Assistant on the LAN
   intel-gpu/             — Intel GPU device plugin
   kube-system/           — CoreDNS patches, Cilium metrics, Hubble UI ingress
@@ -108,7 +106,6 @@ All private, over the tailnet:
 | Alertmanager | `alertmanager.tail5f17e.ts.net` |
 | Hubble UI | `hubble.tail5f17e.ts.net` |
 | Longhorn | `longhorn.tail5f17e.ts.net` |
-| Goldilocks | `goldilocks.tail5f17e.ts.net` |
 | Plex | `plex.tail5f17e.ts.net` |
 | Emby | `emby.tail5f17e.ts.net` |
 | Radarr / Sonarr | `radarr.` / `sonarr.tail5f17e.ts.net` |
