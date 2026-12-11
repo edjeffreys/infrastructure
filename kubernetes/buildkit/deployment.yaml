@@ -19,21 +19,10 @@ spec:
     spec:
       nodeSelector:
         node-type: standard
-      # longhorn-single's best-effort locality copies the whole cache after the
-      # pod whenever it lands on a new node. See README "Why it is pinned".
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values: ["talos-worker-0"]
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
-        # Longhorn hands the volume over root-owned; uid 1000 cannot write its
+        # The volume arrives root-owned; uid 1000 cannot write its
         # own cache without this. Same failure the ARC work volume had.
         fsGroup: 1000
         # A full chown of ~110k cache files on every attach delayed the
@@ -90,4 +79,4 @@ spec:
             name: buildkitd-config
         - name: cache
           persistentVolumeClaim:
-            claimName: buildkit-cache-single
+            claimName: buildkit-cache

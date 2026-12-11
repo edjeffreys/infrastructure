@@ -35,7 +35,7 @@ Two things fall out of the split that are worth knowing:
 
 ## Cache
 
-The `buildkit-cache-single` PVC (`longhorn-single`, 10Gi) is mounted at
+The `buildkit-cache` PVC (`proxmox-local`, 10Gi) is mounted at
 `/home/user/.local/share/buildkit`. Kaniko had no cache at all, so every push
 re-downloaded the whole `claude-agent` base layer, `apt` set and global `npm`
 install; those are now reused between builds.
@@ -63,33 +63,20 @@ Leaving the gap between 6 GB and 10Gi is what absorbs builds that are running
 while GC waits. Bear in mind too that all worker VMs sit on the one Proxmox
 physical disk.
 
-It is single-replica because everything in it can be rebuilt: losing the
-replica's node costs one cold build, while a second replica doubled every
-cache write onto the same disk. Storage class is immutable on a bound PVC,
-which is why the claim was renamed from `buildkit-cache` when it moved off
-`longhorn` — Flux prunes the old one.
+It is unreplicated because everything in it can be rebuilt: losing it costs
+one cold build. Storage class is immutable on a bound PVC, so each move to a
+new class renamed the claim (`buildkit-cache` on `longhorn`, then
+`buildkit-cache-single` on `longhorn-single`, now `buildkit-cache` again on
+`proxmox-local`). Flux prunes the old one.
 
-### Why it is pinned to one node
+### No node pin
 
-`longhorn-single` uses `dataLocality: best-effort`, so the replica follows the
-pod. For buildkitd that is the wrong trade. A pod that comes back on another
-node (a Renovate buildkit bump, a drain) makes Longhorn
-rebuild the whole ~9 GB cache onto the new node, then drop the old copy. Every
-worker VM sits on the one Proxmox NVMe, so that copy stalls I/O for the whole
-cluster, and it moves 9 GB of usage between nodes' EPHEMERAL partitions.
-
-That happened on 2026-11-22. #276 (buildkit v0.35.1) merged at 23:06Z, the
-Recreate rollout put the pod on `talos-worker-1`, and the cache rebuilt
-worker-0 → worker-1 from 23:07:58 to 23:10:37. In that window probes timed out
-and pods got `SandboxChanged` on worker-1 and worker-2, alongside a Renovate CI
-burst. worker-1 went to 83% (`LonghornNodeStorageWarning`) and worker-2 raised
-`NodeMemoryMajorPagesFaults`.
-
-The deployment therefore prefers `talos-worker-0`, the worker with the most
-free Longhorn disk. The rule is *preferred*, not required, so buildkitd still
-schedules if worker-0 is down, and moves back to worker-0 when it next
-restarts. Changing the node causes one deliberate rebuild. Do that when CI is
-quiet.
+On `longhorn-single` the deployment preferred `talos-worker-0`, because
+best-effort data locality copied the whole ~9 GB cache to whichever node the
+pod landed on. On 2026-11-22 that copy stalled I/O across the cluster and
+pushed worker-1 to 83% disk. A `proxmox-local` volume is an LVM-thin disk
+hot-plugged into whichever worker VM runs the pod, so a reschedule moves no
+data and the pin is gone.
 
 ## The gRPC endpoint is unauthenticated
 
@@ -116,7 +103,7 @@ with a cert-manager `Certificate`) rather than widening the selector.
   have. Build steps lose their own process sandbox; the pod's is unaffected.
 - **No AppArmor annotation.** Upstream's example sets one alongside the seccomp
   profile, but Talos ships no AppArmor LSM, so there is nothing to unconfine.
-- **`fsGroup: 1000`.** Longhorn presents the volume root-owned and the daemon
+- **`fsGroup: 1000`.** The block volume arrives root-owned and the daemon
   runs as uid 1000, so without it buildkitd cannot write its own cache. The
   same failure the ARC work volume had.
 - **Client and daemon versions are pinned in two files** and read by two
