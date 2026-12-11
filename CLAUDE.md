@@ -346,6 +346,8 @@ Longhorn was removed in Dec 2026: two replicas on VMs sharing one NVMe doubled e
 - Nodes have an empty `providerID`; the controller finds VMs by node name instead, a few
   seconds slower per attach. The Proxmox CCM would fix it.
 - Rotating the CSI token is a manual `pveum` step: see `terraform/proxmox/README.md`.
+- Volumes and VM disks share one thin pool, overcommitted. `pve-exporter` alerts at 80%/90%
+  full; a full pool pauses every VM.
 
 ---
 
@@ -563,6 +565,7 @@ See `kubernetes/arc-systems/README.md` for the full setup and a diagnosis runboo
 | sabnzbd | arr | pia | CPU limit 3000m for par2/unpack |
 | seerr | arr | pia | Postgres (`seerr` on `arr-postgres`) |
 | arr-postgres | arr | pia | CNPG cluster for the arr stack |
+| pve-exporter | pve-exporter | standard | Proxmox API metrics as read-only `prometheus@pve!exporter`; exists for the `local-lvm` thin-pool alerts — see `kubernetes/pve-exporter/README.md` |
 | pia-egress | pia-egress | pia | blackbox-exporter DaemonSet probing internet through the router's PIA VPN; `PIAEgressDown` points at the tunnel itself — see `kubernetes/pia-egress/README.md` |
 | mealie | mealie | standard | |
 | paperless | paperless | standard | Helm chart, Tailscale ingress |

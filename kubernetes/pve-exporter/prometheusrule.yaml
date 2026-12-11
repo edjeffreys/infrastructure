@@ -1,0 +1,38 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pve-exporter
+  namespace: pve-exporter
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: proxmox
+      rules:
+        - alert: ProxmoxThinPoolFilling
+          expr: pve_disk_usage_bytes{id=~"storage/.+/local-lvm"} / pve_disk_size_bytes{id=~"storage/.+/local-lvm"} > 0.80
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "local-lvm is {{ $value | humanizePercentage }} full."
+            description: "Every VM disk and every proxmox-local volume shares this thin pool. Free space before it fills — see kubernetes/pve-exporter/README.md."
+
+        - alert: ProxmoxThinPoolNearlyFull
+          expr: pve_disk_usage_bytes{id=~"storage/.+/local-lvm"} / pve_disk_size_bytes{id=~"storage/.+/local-lvm"} > 0.90
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "local-lvm is {{ $value | humanizePercentage }} full."
+            description: "A full thin pool pauses every VM on the host, the whole cluster at once. Free space now — see kubernetes/pve-exporter/README.md."
+
+        # Without this, a broken exporter looks the same as a pool with room.
+        - alert: ProxmoxExporterDown
+          expr: absent(pve_disk_size_bytes{id=~"storage/.+/local-lvm"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No local-lvm metrics from pve-exporter for 15 minutes."
+            description: "ProxmoxThinPoolFilling cannot fire. Check the pve-exporter pod's log: a 401 means the prometheus@pve!exporter token or its 1Password item."

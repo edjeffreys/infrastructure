@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: pve-exporter
+  namespace: pve-exporter
+spec:
+  selector:
+    matchLabels:
+      app: pve-exporter
+  podMetricsEndpoints:
+    - port: metrics
+      path: /pve
+      interval: 60s
+      params:
+        target: ["10.0.0.2"]
+        cluster: ["1"]
+        node: ["1"]

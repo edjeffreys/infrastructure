@@ -106,6 +106,9 @@ Then put the new uuid in the 1Password item `Proxmox CSI` (field
 `token_secret`) and restart the proxmox-csi controller. Removing the token
 also drops its ACL; the next apply recreates it.
 
+The read-only `prometheus@pve!exporter` token (`pve-exporter.tf`) works the
+same way: see `kubernetes/pve-exporter/README.md`.
+
 **Raw PCI passthrough needs root@pam.** talos-worker-0's `hostpci` uses a
 raw `id`, and Proxmox lets only root@pam set those, never a token. Any change
 that rewrites that block fails at apply. The fix is a Datacenter → Resource
