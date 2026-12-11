@@ -74,7 +74,7 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: plex-config
+            claimName: plex-config-local
         - name: media
           persistentVolumeClaim:
             claimName: plex-media

@@ -17,12 +17,12 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: pinchflat-config
+  name: pinchflat-config-local
   namespace: pinchflat
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: longhorn
+  storageClassName: proxmox-local
   resources:
     requests:
       storage: 1.5Gi

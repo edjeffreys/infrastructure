@@ -52,7 +52,7 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: pinchflat-config
+            claimName: pinchflat-config-local
         - name: media
           persistentVolumeClaim:
             claimName: pinchflat-media

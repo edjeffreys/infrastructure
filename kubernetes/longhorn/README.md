@@ -44,8 +44,7 @@ group, and `filesystem-trim-daily` would stop trimming it.
 
 | Volume | Where the labels live |
 |---|---|
-| `claude-agent-home`, `emby-config`, `mealie-data`, `plex-config` | the app's `pvc.yaml` |
-| `paperless-paperless-ngx-data` | `persistence.data.labels` in `kubernetes/paperless/paperless-values.yaml` |
+| `claude-agent-home` | the app's `pvc.yaml` |
 
 Alertmanager was backed up through a labels-only `alertmanager-pvc.yaml` patch
 until it moved to `proxmox-local`. It holds only silences, so it is no longer
@@ -166,7 +165,7 @@ error. `Operation not permitted` means TrueNAS refused the mount: check
 `permission denied` after mounting means maproot.
 
 Do not wait for 04:30 to find out whether it works. Back up one small volume by
-hand from the UI (Volume → *Create Backup*, e.g. `mealie-data`), then check
+hand from the UI (Volume → *Create Backup*, e.g. `claude-agent-home`), then check
 that it appears under **Backup** and as a directory tree under
 `/mnt/main0/longhorn-backups/backupstore/` on the NAS.
 

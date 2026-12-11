@@ -51,7 +51,7 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: emby-config
+            claimName: emby-config-local
         - name: media
           persistentVolumeClaim:
             claimName: emby-media
