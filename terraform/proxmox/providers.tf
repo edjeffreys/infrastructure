@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.10.5"
+  required_version = ">= 1.13.0"
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
@@ -8,15 +8,10 @@ terraform {
   }
 }
 
+# Authenticates with PROXMOX_VE_API_TOKEN: tofu@pve!plan (PVEAuditor) for PR
+# plans, tofu@pve!apply (Administrator) for applies. See .github/workflows/tofu.yaml.
 provider "proxmox" {
   endpoint = var.proxmox_endpoint
-
-  # TODO we should probably use api_token and ssh keys
-  # api_token = var.proxmox_api_token
-  #
-  username = var.proxmox_username
-  password = var.proxmox_password
-
   insecure = var.proxmox_insecure
   tmp_dir  = "/var/tmp"
 }
