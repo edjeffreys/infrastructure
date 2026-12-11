@@ -15,11 +15,11 @@ Homelab IaC repo. GitOps-managed. User handles all git commits — don't commit 
 
 Single Proxmox node: `proxmox-mini-1` — 16 CPU cores, 64GB RAM.
 
-The host and TrueNAS carry hand-made settings that no code manages — the CPU
-governor, GPU persistence mode, and a cron on each publishing power to MQTT
-(`scripts/host-power-mqtt.py`), plus the nightly PVC backup timer on the Proxmox host
-(`scripts/pvc-backup/`). See `terraform/proxmox/README.md` and
-`truenas/README.md`.
+The Proxmox host's settings (CPU governor, power-to-MQTT cron, nightly PVC backup
+timer) are applied by the Ansible playbook in `ansible/`, run from a laptop, never CI.
+TrueNAS still carries hand-made settings (GPU persistence mode, its own power cron),
+as does the host's iGPU passthrough (`i915` blacklist). See `ansible/README.md`,
+`terraform/proxmox/README.md` and `truenas/README.md`.
 
 ---
 

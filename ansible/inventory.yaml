@@ -1,0 +1,8 @@
+proxmox:
+  hosts:
+    proxmox-mini-1:
+      ansible_host: 10.0.0.2
+      ansible_user: root
+  vars:
+    # 1Password vault holding host credentials outside the Connect-readable Secrets vault.
+    op_host_vault: Private

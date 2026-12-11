@@ -1,15 +1,16 @@
 # Proxmox
 
-Terraform here manages the VMs on `proxmox-mini-1`, not the host itself.
-Host changes made by hand are listed below so they survive a reinstall.
+Terraform here manages the VMs on `proxmox-mini-1`, not the host itself. The
+host's own settings are applied by the Ansible playbook in `ansible/`; the
+sections below explain them.
 
 ## Host power
 
 Measured with the package RAPL counter, 60 s averages, same workload:
 `performance` 40.3 W, `powersave` 36.4 W. Proxmox defaults to `performance`.
 
-`/etc/systemd/system/cpu-powersave.service` sets every core to `powersave` at
-boot (EPP becomes `balance_performance` with it). intel_pstate still turbos on
+`cpu-powersave.service` (Ansible role `cpu_powersave`) sets every core to
+`powersave` at boot (EPP becomes `balance_performance` with it). intel_pstate still turbos on
 demand; it only stops clocks sitting high between bursts.
 
 ```bash
@@ -25,24 +26,19 @@ history of link drops under `igc`, and this is the only node.
 
 `scripts/host-power-mqtt.py` publishes CPU package power (RAPL, a 30 s average)
 to the nats-mqtt leaf as MQTT user `proxmox`; HA discovers it as
-`sensor.<hostname>_cpu_power`. Setup is as in `truenas/README.md`, except:
-
-- the 1Password field in `MQTT Users` is `proxmox`, added before the nats-mqtt
-  change is pushed;
-- the root filesystem persists, so the script lives in `/usr/local/bin` and the
-  password in `/root/.mqtt-password` (mode 600);
-- cron is a file, not a UI:
-  ```bash
-  echo '* * * * * root /usr/bin/python3 /usr/local/bin/host-power-mqtt.py proxmox /root/.mqtt-password' > /etc/cron.d/host-power-mqtt
-  ```
+`sensor.<hostname>_cpu_power`. The Ansible role `host_power_mqtt` installs the
+script in `/usr/local/bin`, the password in `/root/.mqtt-password` (read from
+the `proxmox` field of the 1Password item `MQTT Users`) and a per-minute
+`/etc/cron.d/host-power-mqtt`. Add that field before the nats-mqtt change that
+creates the user is pushed.
 
 There is no `nvidia-smi` here (the iGPU is passed through to `talos-worker-0`),
 so the GPU fields are skipped.
 
 ## PVC backups
 
-`scripts/pvc-backup/` backs up every bound `proxmox-local` volume nightly at
-03:00, from an LVM-thin snapshot, to Garage on TrueNAS with restic. The
+The Ansible role `pvc_backup` installs a timer that backs up every bound
+`proxmox-local` volume nightly at 03:00, from an LVM-thin snapshot, to Garage on TrueNAS with restic. The
 proxmox-csi token cannot take snapshots (that needs `root@pam`), but root on
 the host can, and a thin snapshot is instant and atomic. Each volume's copy is
 crash-consistent, the same as pulling the power, which ext4, SQLite and
@@ -67,7 +63,7 @@ them by hand.
 - Prometheus and Alertmanager (`monitoring/(prometheus|alertmanager)-*`)
 - the buildkit cache
 
-Set `EXCLUDE` in the env file to change this. Everything else, new volumes
+Set `pvc_backup_exclude` in `ansible/roles/pvc_backup/defaults/main.yaml` to change this. Everything else, new volumes
 included, is backed up without any configuration.
 
 **Safety:**
@@ -89,40 +85,24 @@ included, is backed up without any configuration.
    g key create pvc-backup
    g bucket allow --read --write pvc-backups --key pvc-backup
    ```
-2. Create the 1Password item `Proxmox PVC backup` with:
+2. Create the 1Password item `Proxmox PVC backup`, in the vault named by
+   `op_host_vault` in `ansible/inventory.yaml`, with:
    - the key's ID and secret;
    - a generated `RESTIC_PASSWORD` (letters and digits). Without it, the
      backups cannot be read.
-3. On the host, install jq and restic. Debian's restic is too old for
-   `restore --delete`, so use the release binary:
-   ```bash
-   apt install jq
-   curl -fsSL https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2 | bunzip2 > /usr/local/bin/restic
-   chmod 755 /usr/local/bin/restic
-   ```
-4. Copy `scripts/pvc-backup/` to the host (scp), then install it from there:
-   ```bash
-   install -m 755 pvc-snapshot-backup.sh /usr/local/bin/
-   install -m 644 pvc-backup.service pvc-backup.timer pvc-backup-failed.service /etc/systemd/system/
-   ```
-5. From a machine with kubectl, put the token and CA on the host in
-   `/etc/pvc-backup/` (mode 700). Then write `env` from `env.example`, mode 600.
-   ```bash
-   kubectl -n cluster-access get secret pvc-backup-token -o jsonpath='{.data.token}' | base64 -d
-   ```
-   ```bash
-   kubectl -n cluster-access get secret pvc-backup-token -o jsonpath='{.data.ca\.crt}' | base64 -d
-   ```
-6. Check the API is reachable from the host over the management network:
+3. Merge the `cluster-access` token change and let Flux apply it.
+4. Run the playbook (`ansible/README.md`). It installs jq, restic 0.20 (Debian's
+   is too old for `restore --delete`), the script and units, and writes
+   `/etc/pvc-backup/` from 1Password and your kubeconfig.
+5. Check the API is reachable from the host over the management network:
    ```bash
    curl -s --cacert /etc/pvc-backup/ca.crt -H "Authorization: Bearer $(cat /etc/pvc-backup/token)" https://10.0.0.200:6443/api/v1/persistentvolumes | jq '.items | length'
    ```
-7. Do a first run, test the failure mail, then enable the timer:
+6. Do a first run and test the failure mail. The playbook has already enabled
+   the timer.
    ```bash
-   systemctl daemon-reload
    systemctl start pvc-backup.service; journalctl -u pvc-backup -n 50
    systemctl start pvc-backup-failed.service
-   systemctl enable --now pvc-backup.timer
    ```
 
 ### Browsing and restoring

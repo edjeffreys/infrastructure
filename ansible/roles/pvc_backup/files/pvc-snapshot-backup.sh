@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Back up every bound proxmox-csi volume on local-lvm from an LVM-thin snapshot.
-# Runs as root on proxmox-mini-1 from pvc-backup.timer. See terraform/proxmox/README.md.
+# Installed by ansible/ on proxmox-mini-1 and run by pvc-backup.timer. See terraform/proxmox/README.md.
 set -euo pipefail
 
 source "${PVC_BACKUP_ENV:-/etc/pvc-backup/env}"

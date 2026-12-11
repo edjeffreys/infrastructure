@@ -1,0 +1,6 @@
+- name: Proxmox host settings
+  hosts: proxmox
+  roles:
+    - cpu_powersave
+    - host_power_mqtt
+    - pvc_backup
