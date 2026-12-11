@@ -31,14 +31,6 @@ spec:
 
   imageName: ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie
 
-  # Labels both instances' PVCs: instance names change on rebuild, so there is
-  # no stable one to pick. See kubernetes/longhorn/README.md.
-  inheritedMetadata:
-    labels:
-      recurring-job.longhorn.io/source: enabled
-      recurring-job-group.longhorn.io/default: enabled
-      recurring-job-group.longhorn.io/backup: enabled
-
   # Pinned to the PIA pool alongside its only clients. NoExecute only — per
   # CLAUDE.md, NoSchedule is redundant on these nodes and must not be added.
   affinity:
@@ -57,15 +49,8 @@ spec:
         effect: NoExecute
 
   storage:
-    # longhorn-single, not longhorn: CNPG already keeps a second full copy of
-    # this database via streaming replication (instances: 2 above), so the
-    # default class's numberOfReplicas: 2 would make four copies on the one
-    # Proxmox physical disk and four writes per commit. The CNPG docs call this
-    # out directly and recommend one block-storage replica. The class also sets
-    # dataLocality: best-effort, so each instance reads its own disk rather than
-    # crossing the network.
     size: 8Gi
-    storageClass: longhorn-single
+    storageClass: proxmox-local
 
   postgresql:
     parameters:

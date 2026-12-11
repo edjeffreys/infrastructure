@@ -76,7 +76,7 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: sonarr-config
+            claimName: sonarr-config-local
         - name: data
           persistentVolumeClaim:
             claimName: media

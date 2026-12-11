@@ -30,7 +30,7 @@ APP=${1:-}
 case "$APP" in
   sonarr)
     IMAGE=$(kubectl -n $NS get deploy sonarr -o jsonpath='{.spec.template.spec.containers[0].image}')
-    PVC=sonarr-config
+    PVC=sonarr-config-local
     CONFIG_MOUNT=/config
     # "<sqlite file relative to the config mount>:<target database>"
     PAIRS=("sonarr.db:sonarr-main" "logs.db:sonarr-log")
@@ -49,7 +49,7 @@ case "$APP" in
     ;;
   radarr)
     IMAGE=$(kubectl -n $NS get deploy radarr -o jsonpath='{.spec.template.spec.containers[0].image}')
-    PVC=radarr-config
+    PVC=radarr-config-local
     CONFIG_MOUNT=/config
     PAIRS=("radarr.db:radarr-main" "logs.db:radarr-log")
     SCHEMA_ENV=(
@@ -64,7 +64,7 @@ case "$APP" in
     ;;
   seerr)
     IMAGE=$(kubectl -n $NS get deploy seerr -o jsonpath='{.spec.template.spec.containers[0].image}')
-    PVC=seerr-config
+    PVC=seerr-config-local
     CONFIG_MOUNT=/app/config
     PAIRS=("db/db.sqlite3:seerr")
     # Seerr maintains SEPARATE migration sets for SQLite and Postgres — see
