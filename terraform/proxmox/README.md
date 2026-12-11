@@ -112,19 +112,11 @@ The management network reaches Garage through the firewall policy **Mng to
 TrueNAS Garage S3** (tcp 30188). It was created by hand, because no runner
 could apply it before this move.
 
-### Migrating from Terraform Cloud
+### Moving off Terraform Cloud
 
-From a machine that can reach Garage (the runner LXC):
-
-1. Download the `proxmox` workspace's latest state from Terraform Cloud, as
-   `terraform.tfstate` in this directory.
-2. Export `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
-   `TF_VAR_state_passphrase`, then run `tofu init -migrate-state`. OpenTofu
-   moves the local state into Garage.
-3. Plan with the apply token: `PROXMOX_VE_API_TOKEN=... tofu plan`. Expect no
-   changes, or only #317's resources if that has merged.
-4. Apply once, so the state is re-encrypted, then remove the `unencrypted`
-   fallback from `backend.tf`.
-
-If the state can't be exported, rebuild it with `import` blocks: the VMs
-import as `<node>/<vm_id>`, and the IDs are in `talos.tf`.
+The Terraform Cloud state could not be exported, so the state in Garage was
+built fresh: `imports.tf` adopted the existing VMs and ISO in the first apply.
+The PR was merged only when its plan showed imports and no changes. Delete
+`imports.tf` after that apply. Further `import` blocks use the IDs
+`proxmox-mini-1/<vm_id>` for VMs and `proxmox-mini-1/local:iso/<file>` for
+downloads.

@@ -25,18 +25,13 @@ terraform {
     method "aes_gcm" "state" {
       keys = key_provider.pbkdf2.state
     }
-    # Reads the unencrypted state migrated from Terraform Cloud. Remove after
-    # the first apply, which re-encrypts it.
-    method "unencrypted" "migration" {}
-
     state {
-      method = method.aes_gcm.state
-      fallback {
-        method = method.unencrypted.migration
-      }
+      method   = method.aes_gcm.state
+      enforced = true
     }
     plan {
-      method = method.aes_gcm.state
+      method   = method.aes_gcm.state
+      enforced = true
     }
   }
 }
