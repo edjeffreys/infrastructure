@@ -27,16 +27,26 @@ removed {
 
 # A privilege-separated token gets the intersection of the user's and its own
 # ACLs, so both need the role.
-resource "proxmox_virtual_environment_acl" "csi_user" {
+resource "proxmox_acl" "csi_user" {
   user_id   = proxmox_virtual_environment_user.csi.user_id
   path      = "/"
   role_id   = proxmox_virtual_environment_role.csi.role_id
   propagate = true
 }
 
-resource "proxmox_virtual_environment_acl" "csi_token" {
+resource "proxmox_acl" "csi_token" {
   token_id  = "${proxmox_virtual_environment_user.csi.user_id}!csi"
   path      = "/"
   role_id   = proxmox_virtual_environment_role.csi.role_id
   propagate = true
+}
+
+moved {
+  from = proxmox_virtual_environment_acl.csi_user
+  to   = proxmox_acl.csi_user
+}
+
+moved {
+  from = proxmox_virtual_environment_acl.csi_token
+  to   = proxmox_acl.csi_token
 }
