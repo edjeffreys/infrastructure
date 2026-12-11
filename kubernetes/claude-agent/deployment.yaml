@@ -118,7 +118,7 @@ spec:
       volumes:
         - name: home
           persistentVolumeClaim:
-            claimName: claude-agent-home
+            claimName: claude-agent-home-local
         # All files land in /etc/claude-code. A projected volume is the only way to
         # merge several ConfigMaps into one mount path.
         - name: settings

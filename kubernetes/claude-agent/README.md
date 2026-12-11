@@ -284,10 +284,10 @@ pod so the server restarts on the fresh credentials.
   --remote-control` ran the interactive TUI and crashlooped without a pty.
   Server mode may not need them; they are kept until that is confirmed.
 - **The PVC holds the login.** `~/.claude/.credentials.json` lives on
-  `claude-agent-home`. This is the one piece of state that is *not* reproducible
+  `claude-agent-home-local`. This is the one piece of state that is *not* reproducible
   from git or 1Password — Remote Control requires a full-scope interactive
   login, which no secret manager can supply. Delete the PVC and you redo step 5
-  by hand. Worth knowing before any Longhorn volume surgery.
+  by hand. Worth knowing before any volume surgery.
 - **`Recreate` strategy, not `RollingUpdate`.** RWO Longhorn volume, and two
   servers registering the same Remote Control name at once is not a state
   worth discovering.
