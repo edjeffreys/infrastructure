@@ -1,0 +1,80 @@
+- name: Install jq
+  ansible.builtin.apt:
+    name: jq
+
+# Debian's restic predates `restore --delete` and `<snapshot>:<subfolder>`.
+- name: Download restic
+  ansible.builtin.get_url:
+    url: "https://github.com/restic/restic/releases/download/v{{ restic_version }}/restic_{{ restic_version }}_linux_amd64.bz2"
+    dest: "/usr/local/src/restic_{{ restic_version }}.bz2"
+    checksum: "sha256:{{ restic_sha256 }}"
+    mode: "0644"
+
+- name: Unpack restic
+  ansible.builtin.shell:
+    cmd: "bunzip2 -c /usr/local/src/restic_{{ restic_version }}.bz2 > /usr/local/bin/restic-{{ restic_version }} && chmod 755 /usr/local/bin/restic-{{ restic_version }}"
+    creates: "/usr/local/bin/restic-{{ restic_version }}"
+
+- name: Point restic at this version
+  ansible.builtin.file:
+    src: "/usr/local/bin/restic-{{ restic_version }}"
+    dest: /usr/local/bin/restic
+    state: link
+    force: true
+
+- name: Install the backup script
+  ansible.builtin.copy:
+    src: pvc-snapshot-backup.sh
+    dest: /usr/local/bin/pvc-snapshot-backup.sh
+    mode: "0755"
+
+- name: Install the systemd units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - pvc-backup.service
+    - pvc-backup.timer
+    - pvc-backup-failed.service
+  notify: Reload systemd
+
+- name: Create /etc/pvc-backup
+  ansible.builtin.file:
+    path: /etc/pvc-backup
+    state: directory
+    mode: "0700"
+
+- name: Write the env file
+  ansible.builtin.template:
+    src: env.j2
+    dest: /etc/pvc-backup/env
+    mode: "0600"
+  no_log: true
+
+# Read with the operator's own kubeconfig, so nobody copies the token by hand.
+- name: Read the pvc-backup token Secret
+  ansible.builtin.set_fact:
+    pvc_backup_token_secret: "{{ lookup('ansible.builtin.pipe', 'kubectl -n cluster-access get secret pvc-backup-token -o json') | from_json }}"
+  no_log: true
+
+- name: Write the Kubernetes token and CA
+  ansible.builtin.copy:
+    content: "{{ pvc_backup_token_secret.data[item] | b64decode }}"
+    dest: "/etc/pvc-backup/{{ item }}"
+    mode: "0600"
+  loop:
+    - token
+    - ca.crt
+  no_log: true
+
+- name: Flush handlers before enabling the timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the nightly timer
+  ansible.builtin.systemd_service:
+    name: pvc-backup.timer
+    enabled: true
+    state: started
+  # In check mode the unit was never written.
+  ignore_errors: "{{ ansible_check_mode }}"

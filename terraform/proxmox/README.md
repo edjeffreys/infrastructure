@@ -1,15 +1,16 @@
 # Proxmox
 
-Terraform here manages the VMs on `proxmox-mini-1`, not the host itself.
-Host changes made by hand are listed below so they survive a reinstall.
+Terraform here manages the VMs on `proxmox-mini-1`, not the host itself. The
+host's own settings are applied by the Ansible playbook in `ansible/`; the
+sections below explain them.
 
 ## Host power
 
 Measured with the package RAPL counter, 60 s averages, same workload:
 `performance` 40.3 W, `powersave` 36.4 W. Proxmox defaults to `performance`.
 
-`/etc/systemd/system/cpu-powersave.service` sets every core to `powersave` at
-boot (EPP becomes `balance_performance` with it). intel_pstate still turbos on
+`cpu-powersave.service` (Ansible role `cpu_powersave`) sets every core to
+`powersave` at boot (EPP becomes `balance_performance` with it). intel_pstate still turbos on
 demand; it only stops clocks sitting high between bursts.
 
 ```bash
@@ -25,19 +26,115 @@ history of link drops under `igc`, and this is the only node.
 
 `scripts/host-power-mqtt.py` publishes CPU package power (RAPL, a 30 s average)
 to the nats-mqtt leaf as MQTT user `proxmox`; HA discovers it as
-`sensor.<hostname>_cpu_power`. Setup is as in `truenas/README.md`, except:
-
-- the 1Password field in `MQTT Users` is `proxmox`, added before the nats-mqtt
-  change is pushed;
-- the root filesystem persists, so the script lives in `/usr/local/bin` and the
-  password in `/root/.mqtt-password` (mode 600);
-- cron is a file, not a UI:
-  ```bash
-  echo '* * * * * root /usr/bin/python3 /usr/local/bin/host-power-mqtt.py proxmox /root/.mqtt-password' > /etc/cron.d/host-power-mqtt
-  ```
+`sensor.<hostname>_cpu_power`. The Ansible role `host_power_mqtt` installs the
+script in `/usr/local/bin`, the password in `/root/.mqtt-password` (read from
+the `proxmox` field of the 1Password item `MQTT Users`) and a per-minute
+`/etc/cron.d/host-power-mqtt`. Add that field before the nats-mqtt change that
+creates the user is pushed.
 
 There is no `nvidia-smi` here (the iGPU is passed through to `talos-worker-0`),
 so the GPU fields are skipped.
+
+## PVC backups
+
+The Ansible role `pvc_backup` installs a timer that backs up every bound
+`proxmox-local` volume nightly at 03:00, from an LVM-thin snapshot, to Garage on TrueNAS with restic. The
+proxmox-csi token cannot take snapshots (that needs `root@pam`), but root on
+the host can, and a thin snapshot is instant and atomic. Each volume's copy is
+crash-consistent, the same as pulling the power, which ext4, SQLite and
+Postgres all recover from. The copies are not consistent with each other.
+
+For each volume, `pvc-snapshot-backup.sh`:
+
+1. Lists PVs from the Kubernetes API, using the read-only `pvc-backup` token in
+   `kubernetes/cluster-access/`, to map `vm-9999-pvc-<uid>` LVs to
+   `<namespace>/<claim>`. Unbound volumes are skipped.
+2. Snapshots the LV as `pvcbk-pvc-<uid>` and mounts it read-write under
+   `/run/pvc-backup/<namespace>/<claim>`. Read-write lets ext4 replay its
+   journal onto the snapshot.
+3. Runs `restic backup`, tagged `ns=`, `claim=` and `lv=`, then unmounts and
+   removes the snapshot.
+
+Afterwards it keeps 7 daily, 4 weekly and 6 monthly snapshots per claim, and
+prunes on Sundays. A deleted claim keeps its last snapshots until you forget
+them by hand.
+
+**Skipped by default:**
+- Prometheus and Alertmanager (`monitoring/(prometheus|alertmanager)-*`)
+- the buildkit cache
+
+Set `pvc_backup_exclude` in `ansible/roles/pvc_backup/defaults/main.yaml` to change this. Everything else, new volumes
+included, is backed up without any configuration.
+
+**Safety:**
+- The script never removes an LV whose name lacks the `pvcbk-` prefix.
+- It cleans up snapshots left by a crashed run before starting.
+- It skips the run entirely if the thin pool is at least 85% full. A
+  snapshot only grows by the blocks written during its backup, but this is the
+  pool every VM depends on.
+
+**Alerting:** a failed run mails root through Proxmox's postfix
+(`pvc-backup-failed.service`). A timer that never fires sends nothing; check
+`systemctl list-timers pvc-backup.timer`.
+
+### Setup
+
+1. On TrueNAS, with `g` meaning `sudo docker exec ix-garage-garage-1 /garage`:
+   ```bash
+   g bucket create pvc-backups
+   g key create pvc-backup
+   g bucket allow --read --write pvc-backups --key pvc-backup
+   ```
+2. Create the 1Password item `Proxmox PVC backup`, in the vault named by
+   `op_host_vault` in `ansible/inventory.yaml`, with:
+   - the key's ID and secret;
+   - a generated `RESTIC_PASSWORD` (letters and digits). Without it, the
+     backups cannot be read.
+3. Merge the `cluster-access` token change and let Flux apply it.
+4. Run the playbook (`ansible/README.md`). It installs jq, restic 0.20 (Debian's
+   is too old for `restore --delete`), the script and units, and writes
+   `/etc/pvc-backup/` from 1Password and your kubeconfig.
+5. Check the API is reachable from the host over the management network:
+   ```bash
+   curl -s --cacert /etc/pvc-backup/ca.crt -H "Authorization: Bearer $(cat /etc/pvc-backup/token)" https://10.0.0.200:6443/api/v1/persistentvolumes | jq '.items | length'
+   ```
+6. Do a first run and test the failure mail. The playbook has already enabled
+   the timer.
+   ```bash
+   systemctl start pvc-backup.service; journalctl -u pvc-backup -n 50
+   systemctl start pvc-backup-failed.service
+   ```
+
+### Browsing and restoring
+
+Load the env file first: `set -a; . /etc/pvc-backup/env; set +a`. Then:
+
+```bash
+restic snapshots --tag claim=radarr-config-local
+restic ls latest --tag claim=radarr-config-local
+```
+
+To restore over an existing volume:
+
+1. Suspend the app's Flux Kustomization and scale the app to zero. Wait until
+   its `VolumeAttachment` has gone, so the disk is detached from its VM. Never
+   mount an LV that a running VM is using.
+2. On the host:
+   ```bash
+   lvchange -ay pve/vm-9999-pvc-<uid>
+   mount /dev/pve/vm-9999-pvc-<uid> /mnt
+   restic restore <snapshot>:/run/pvc-backup/<namespace>/<claim> --target /mnt --delete
+   umount /mnt
+   ```
+   `--delete` removes files that are not in the snapshot. Drop it to keep them.
+3. Resume the Kustomization.
+
+If the volume itself is gone, let the app create a fresh PVC and start once,
+so the LV exists. Then restore into it the same way. The claim name can differ
+from the one in the snapshot.
+
+Test a restore now and then. A backup that has never been restored is a hope,
+not a backup.
 
 ## Changing control-plane VM hardware
 

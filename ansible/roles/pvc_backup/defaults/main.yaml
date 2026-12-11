@@ -1,0 +1,7 @@
+restic_version: "0.20.0"
+restic_sha256: 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+pvc_backup_repository: s3:http://10.60.0.233:30188/pvc-backups
+pvc_backup_k8s_api: https://10.0.0.200:6443
+pvc_backup_op_item: "op://{{ op_host_vault }}/Proxmox PVC backup"
+# ERE matched against <namespace>/<claim>; matches are not backed up.
+pvc_backup_exclude: '^(monitoring/(prometheus|alertmanager)-.*|buildkit/buildkit-cache)$'
