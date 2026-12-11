@@ -89,6 +89,23 @@ places, and the environment's values take precedence for the apply job:
 The apply token is Administrator because this module also manages Proxmox
 users, roles and ACLs (`csi.tf`).
 
+**The CSI token `kubernetes-csi@pve!csi` is made by hand, not by tofu.** The
+user, role and both ACLs are in `csi.tf`, but Proxmox only lets a caller read
+another user's token with `User.Modify`. A PVEAuditor plan token therefore
+cannot refresh it, and every PR plan failed while it was in state. Giving the
+plan token `User.Modify` would let PR code mint tokens for that user, so the
+token was dropped from state (`removed`, not destroyed) instead. To rotate it,
+on the host:
+
+```bash
+pveum user token remove kubernetes-csi@pve csi
+pveum user token add kubernetes-csi@pve csi --privsep 1
+```
+
+Then put the new uuid in the 1Password item `Proxmox CSI` (field
+`token_secret`) and restart the proxmox-csi controller. Removing the token
+also drops its ACL; the next apply recreates it.
+
 **Raw PCI passthrough needs root@pam.** talos-worker-0's `hostpci` uses a
 raw `id`, and Proxmox lets only root@pam set those, never a token. Any change
 that rewrites that block fails at apply. The fix is a Datacenter → Resource
