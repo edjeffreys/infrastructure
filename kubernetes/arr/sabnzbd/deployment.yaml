@@ -54,7 +54,7 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: sabnzbd-config
+            claimName: sabnzbd-config-local
         - name: data
           persistentVolumeClaim:
             claimName: media
