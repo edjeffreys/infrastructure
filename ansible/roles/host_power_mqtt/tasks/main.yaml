@@ -16,3 +16,12 @@
     content: "* * * * * root /usr/bin/python3 /usr/local/bin/host-power-mqtt.py proxmox /root/.mqtt-password\n"
     dest: /etc/cron.d/host-power-mqtt
     mode: "0644"
+
+# Where the hand-made install kept them, before this role.
+- name: Remove the old copies
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /root/scripts/host-power-mqtt.py
+    - /root/scripts/mqtt-password
