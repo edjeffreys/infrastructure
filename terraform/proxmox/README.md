@@ -135,8 +135,8 @@ could apply it before this move.
 ### Moving off Terraform Cloud
 
 The Terraform Cloud state could not be exported, so the state in Garage was
-built fresh: `imports.tf` adopted the existing VMs and ISO in the first apply.
-The PR was merged only when its plan showed imports and no changes. Delete
-`imports.tf` after that apply. Further `import` blocks use the IDs
+built fresh: an `imports.tf` adopted the existing VMs and ISO in the first apply.
+The PR was merged only when its plan showed imports and no changes, and the
+file was deleted after that apply. Further `import` blocks use the IDs
 `proxmox-mini-1/<vm_id>` for VMs and `proxmox-mini-1/local:iso/<file>` for
 downloads.
