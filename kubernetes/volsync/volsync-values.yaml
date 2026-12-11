@@ -1,0 +1,11 @@
+metrics:
+  # The chart's ServiceMonitor sends no token, so RBAC-gated metrics would 401.
+  # Ingress to 8443 is limited to Prometheus by network-policy.yaml.
+  disableAuth: true
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

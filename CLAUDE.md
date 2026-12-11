@@ -325,8 +325,10 @@ Two storage classes — pick per workload:
 - **`proxmox-local`** (default; CSI driver `csi.proxmox.sinextra.dev`, `kubernetes/proxmox-csi`):
   app config, databases, JetStream, caches. Each PV is an LVM-thin volume on `local-lvm`,
   hot-plugged into the worker VM running the pod, so it follows the pod between VMs (standard
-  and PIA). RWO only, one copy, **no backups yet**. Workers carry `ignore_changes = [disk]` in
-  Terraform, or an apply would detach PVs.
+  and PIA). RWO only, one copy. VolSync backs up the important ones nightly to Garage S3
+  (`kubernetes/volsync/README.md`); a new volume is not backed up until it gets a
+  `ReplicationSource` in `kubernetes/volsync-sources/`. Workers carry `ignore_changes = [disk]`
+  in Terraform, or an apply would detach PVs.
 - **`nfs`** (TrueNAS, CSI driver `csi-driver-nfs`): bulk/shared data. `ReadWriteMany`, pods
   reschedule freely. Used for large media PVCs (`*-media-nfs`, 10Ti) and shared/consume dirs
   (loki, paperless consume/export/media, conform state). Name it explicitly.

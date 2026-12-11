@@ -1,0 +1,21 @@
+# No namespace: here. It would also namespace the clusterwide policy.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policy.yaml
+  - arr.yaml
+  - emby.yaml
+  - mealie.yaml
+  - paperless.yaml
+  - pinchflat.yaml
+  - plex.yaml
+  - zigbee2mqtt.yaml
+
+patches:
+  - path: restic-defaults.yaml
+    target:
+      kind: ReplicationSource
+  - path: restic-credentials.yaml
+    target:
+      kind: Secret
+      name: ".*-restic"

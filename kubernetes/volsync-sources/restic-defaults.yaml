@@ -1,0 +1,22 @@
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: restic-defaults
+spec:
+  restic:
+    # proxmox-local cannot snapshot or clone without root@pam, so movers read
+    # the live volume. VolSync schedules them onto the app's node for RWO.
+    copyMethod: Direct
+    pruneIntervalDays: 7
+    retain:
+      daily: 7
+      weekly: 4
+      monthly: 6
+    moverPodLabels:
+      app.kubernetes.io/name: volsync-mover
+    moverResources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 1Gi

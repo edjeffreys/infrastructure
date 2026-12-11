@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: paperless-data-restic
+  namespace: paperless
+stringData:
+  RESTIC_REPOSITORY: s3:http://10.60.0.233:30188/volsync/paperless/paperless-data
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: paperless-data
+  namespace: paperless
+spec:
+  sourcePVC: paperless-data
+  trigger:
+    schedule: "35 3 * * *"
+  restic:
+    repository: paperless-data-restic

@@ -1,0 +1,86 @@
+# Here, not in kubernetes/volsync/, or root's dry-run of the HelmRelease wedges root.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: volsync-system
+
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: backube
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://backube.github.io/helm-charts/
+
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: volsync
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./kubernetes/volsync
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: infrastructure
+
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: volsync
+  namespace: volsync-system
+spec:
+  interval: 30m
+  releaseName: volsync
+  chart:
+    spec:
+      chart: volsync
+      version: "0.17.0"
+      sourceRef:
+        kind: HelmRepository
+        name: backube
+        namespace: flux-system
+  valuesFrom:
+    - kind: ConfigMap
+      name: volsync-values
+
+---
+# postBuild can only read Secrets in the Kustomization's own namespace.
+apiVersion: onepassword.com/v1
+kind: OnePasswordItem
+metadata:
+  name: volsync-restic
+  namespace: flux-system
+spec:
+  itemPath: "vaults/Secrets/items/K8s Backups"
+
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: volsync-sources
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./kubernetes/volsync-sources
+  prune: true
+  wait: true
+  timeout: 5m
+  dependsOn:
+    - name: volsync
+  # Every repository shares one password and Garage key; this saves a
+  # 1Password item per volume.
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: volsync-restic
+  sourceRef:
+    kind: GitRepository
+    name: infrastructure

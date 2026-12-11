@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: radarr-config-restic
+  namespace: arr
+stringData:
+  RESTIC_REPOSITORY: s3:http://10.60.0.233:30188/volsync/arr/radarr-config
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: radarr-config
+  namespace: arr
+spec:
+  sourcePVC: radarr-config-local
+  trigger:
+    schedule: "0 3 * * *"
+  restic:
+    repository: radarr-config-restic
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sonarr-config-restic
+  namespace: arr
+stringData:
+  RESTIC_REPOSITORY: s3:http://10.60.0.233:30188/volsync/arr/sonarr-config
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: sonarr-config
+  namespace: arr
+spec:
+  sourcePVC: sonarr-config-local
+  trigger:
+    schedule: "5 3 * * *"
+  restic:
+    repository: sonarr-config-restic
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sabnzbd-config-restic
+  namespace: arr
+stringData:
+  RESTIC_REPOSITORY: s3:http://10.60.0.233:30188/volsync/arr/sabnzbd-config
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: sabnzbd-config
+  namespace: arr
+spec:
+  sourcePVC: sabnzbd-config-local
+  trigger:
+    schedule: "10 3 * * *"
+  restic:
+    repository: sabnzbd-config-restic
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: seerr-config-restic
+  namespace: arr
+stringData:
+  RESTIC_REPOSITORY: s3:http://10.60.0.233:30188/volsync/arr/seerr-config
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: seerr-config
+  namespace: arr
+spec:
+  sourcePVC: seerr-config-local
+  trigger:
+    schedule: "15 3 * * *"
+  restic:
+    repository: seerr-config-restic

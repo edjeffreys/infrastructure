@@ -1,0 +1,16 @@
+# Cluster-wide because movers run in each app's namespace.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: allow-volsync-mover-garage
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: volsync-mover
+  egress:
+    - toCIDR:
+        - 10.60.0.233/32
+      toPorts:
+        - ports:
+            - port: "30188"
+              protocol: TCP

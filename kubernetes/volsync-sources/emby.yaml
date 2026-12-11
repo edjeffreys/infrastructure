@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: emby-config-restic
+  namespace: emby
+stringData:
+  RESTIC_REPOSITORY: s3:http://10.60.0.233:30188/volsync/emby/emby-config
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: emby-config
+  namespace: emby
+spec:
+  sourcePVC: emby-config-local
+  trigger:
+    schedule: "20 3 * * *"
+  restic:
+    repository: emby-config-restic

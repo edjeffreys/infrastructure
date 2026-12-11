@@ -1,0 +1,28 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: volsync
+  namespace: volsync-system
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: volsync
+      rules:
+        - alert: VolSyncBackupOutOfSync
+          expr: volsync_volume_out_of_sync == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Backup of {{ $labels.obj_namespace }}/{{ $labels.obj_name }} missed its schedule."
+            description: "The last sync did not finish in time, so the newest backup is stale. Check the ReplicationSource status and its mover Job — see kubernetes/volsync/README.md."
+
+        - alert: VolSyncControllerAbsent
+          expr: absent(volsync_volume_out_of_sync)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No VolSync metrics."
+            description: "Either the controller is down or Prometheus cannot scrape it, and backup failures would go unnoticed."
