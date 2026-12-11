@@ -181,6 +181,9 @@ nodes:
     controlPlane: false
     nodeLabels:
       node-type: standard
+      # proxmox-csi: region must match its config secret, zone the PVE node name.
+      topology.kubernetes.io/region: proxmox
+      topology.kubernetes.io/zone: proxmox-mini-1
       # Only VM holding the passed-through Intel iGPU. Selected by the
       # intel-gpu device plugin DaemonSet and by plex.
       gpu: intel
@@ -191,6 +194,8 @@ nodes:
     controlPlane: false
     nodeLabels:
       node-type: standard
+      topology.kubernetes.io/region: proxmox
+      topology.kubernetes.io/zone: proxmox-mini-1
 
   - hostname: talos-worker-2
     ipAddress: 10.11.0.12
@@ -198,6 +203,8 @@ nodes:
     controlPlane: false
     nodeLabels:
       node-type: standard
+      topology.kubernetes.io/region: proxmox
+      topology.kubernetes.io/zone: proxmox-mini-1
 
   - hostname: talos-worker-pia-0
     ipAddress: 10.200.0.10
@@ -205,6 +212,8 @@ nodes:
     controlPlane: false
     nodeLabels:
       node-type: pia
+      topology.kubernetes.io/region: proxmox
+      topology.kubernetes.io/zone: proxmox-mini-1
     # machine.nodeTaints patches the Node after registration and
     # NodeRestriction refuses that (siderolabs/talos#13443); this applies the
     # taint at Node creation, which it permits.
@@ -235,6 +244,8 @@ nodes:
     controlPlane: false
     nodeLabels:
       node-type: pia
+      topology.kubernetes.io/region: proxmox
+      topology.kubernetes.io/zone: proxmox-mini-1
     # machine.nodeTaints patches the Node after registration and
     # NodeRestriction refuses that (siderolabs/talos#13443); this applies the
     # taint at Node creation, which it permits.
