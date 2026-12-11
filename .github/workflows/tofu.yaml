@@ -7,11 +7,9 @@ name: tofu
 # apply must not run on the VMs it changes. See terraform/proxmox/README.md.
 
 on:
+  # No paths filter: `plan` is a required check, and a filtered-out workflow
+  # leaves it at "Expected" forever. tofu-changes skips it instead.
   pull_request:
-    paths:
-      - terraform/proxmox/**
-      - .github/workflows/tofu.yaml
-      - .github/scripts/tofu-plan-comment.js
   push:
     branches: [master]
     paths:
@@ -30,11 +28,37 @@ defaults:
     working-directory: terraform/proxmox
 
 jobs:
+  tofu-changes:
+    if: github.event_name == 'pull_request'
+    runs-on: arc-runners
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      tofu: ${{ steps.filter.outputs.tofu }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" | tee "${RUNNER_TEMP}/changed.txt"
+          if grep -qE '^(terraform/proxmox/|\.github/workflows/tofu\.yaml$|\.github/scripts/tofu-plan-comment\.js$)' "${RUNNER_TEMP}/changed.txt"; then
+            echo "tofu=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tofu=false" >> "$GITHUB_OUTPUT"
+          fi
+
   plan:
+    needs: tofu-changes
     # Same-repo branches only: the PR's own code runs here, with credentials.
     # The repo's "Restrict actors" policy is what stops anyone else editing this.
     if: >-
-      github.event_name == 'pull_request' &&
+      needs.tofu-changes.outputs.tofu == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(fromJSON('["edjeffreys", "renovate[bot]", "dependabot[bot]"]'), github.event.pull_request.user.login)
     runs-on: [self-hosted, tofu]
