@@ -144,7 +144,9 @@ resource "proxmox_virtual_environment_vm" "talos-worker-0" {
     # again on next reboot instead of the installed system on virtio0.
     # The ISO is kept current by content, not by re-attachment — see the
     # stable file_name on proxmox_download_file.talos_worker_image.
-    ignore_changes = [initialization, clone, cdrom]
+    # disk is ignored because proxmox-csi hot-plugs PV disks that Terraform would
+    # otherwise remove. Drop it from the list for a deliberate disk change.
+    ignore_changes = [initialization, clone, cdrom, disk]
   }
 
   operating_system {
@@ -227,7 +229,8 @@ resource "proxmox_virtual_environment_vm" "talos-worker-pia-0" {
     # again on next reboot instead of the installed system on virtio0.
     # The ISO is kept current by content, not by re-attachment — see the
     # stable file_name on proxmox_download_file.talos_worker_image.
-    ignore_changes = [initialization, clone, cdrom]
+    # disk: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom, disk]
   }
 
   operating_system {
@@ -395,8 +398,8 @@ resource "proxmox_virtual_environment_vm" "talos-worker-1" {
   }
 
   lifecycle {
-    # cdrom: see talos-worker-0.
-    ignore_changes = [initialization, clone, cdrom]
+    # cdrom, disk: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom, disk]
   }
 
   operating_system {
@@ -454,8 +457,8 @@ resource "proxmox_virtual_environment_vm" "talos-worker-2" {
   }
 
   lifecycle {
-    # cdrom: see talos-worker-0.
-    ignore_changes = [initialization, clone, cdrom]
+    # cdrom, disk: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom, disk]
   }
 
   operating_system {
@@ -513,8 +516,8 @@ resource "proxmox_virtual_environment_vm" "talos-worker-pia-1" {
   }
 
   lifecycle {
-    # cdrom: see talos-worker-0.
-    ignore_changes = [initialization, clone, cdrom]
+    # cdrom, disk: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom, disk]
   }
 
   operating_system {
