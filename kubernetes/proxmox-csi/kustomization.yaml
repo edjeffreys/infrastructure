@@ -4,7 +4,7 @@ namespace: proxmox-csi
 resources:
   - namespace.yaml
   - network-policy.yaml
-  - proxmox-csi-config-secret.yaml
+  - proxmox-csi-token-secret.yaml
 
 configMapGenerator:
   - name: proxmox-csi-values

@@ -1,5 +1,21 @@
-existingConfigSecret: proxmox-csi-config
-existingConfigSecretKey: config.yaml
+# Not secret: the token's secret half is read from a file mounted from the
+# 1Password item below, so the rest of the config can live here.
+config:
+  clusters:
+    - url: https://10.0.0.2:8006/api2/json
+      insecure: true
+      token_id: kubernetes-csi@pve!csi
+      token_secret_file: /etc/proxmox-token/token_secret
+      region: proxmox
+
+extraVolumes:
+  - name: proxmox-token
+    secret:
+      secretName: proxmox-csi-token
+extraVolumeMounts:
+  - name: proxmox-token
+    mountPath: /etc/proxmox-token
+    readOnly: true
 
 # Controller placement. Only the DMZ (standard workers) may reach the Proxmox
 # API; the PIA VLAN may not.
