@@ -17,13 +17,3 @@ resource "proxmox_acl" "pve_exporter_token" {
   role_id   = "PVEAuditor"
   propagate = true
 }
-
-moved {
-  from = proxmox_virtual_environment_acl.pve_exporter_user
-  to   = proxmox_acl.pve_exporter_user
-}
-
-moved {
-  from = proxmox_virtual_environment_acl.pve_exporter_token
-  to   = proxmox_acl.pve_exporter_token
-}
