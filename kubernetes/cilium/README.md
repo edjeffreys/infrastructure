@@ -125,12 +125,32 @@ straight back.
 render contains no key material and cannot regain any. The render also emits the
 certgen ServiceAccount and RBAC the stripped file was missing.
 
-The keys that were exposed sat in git history and are not recoverable by
-deletion, so rotate them if that has not already been done:
+**Nothing recreates a deleted cert Secret until the CronJob next fires**, which
+is `0 0 1 */4 *`, up to four months away. The rendered one-shot Job
+(`hubble-generate-certs-<hash>`) completed at bootstrap and re-applying it is a
+no-op. With `hubble-relay-client-certs` missing, hubble-relay sits in
+`ContainerCreating` on a `FailedMount` and the UI shows no flows. So any time the
+Secrets are gone, or to rotate them, run certgen by hand:
 
 ```bash
-kubectl -n kube-system delete secret \
-  cilium-ca hubble-relay-client-certs hubble-server-certs
+job=hubble-certs-$(date +%Y%m%d%H%M)
+kubectl -n kube-system create job --from=cronjob/hubble-generate-certs $job
+kubectl -n kube-system wait --for=condition=complete --timeout=5m job/$job
 kubectl -n kube-system rollout restart deployment/hubble-relay
 kubectl -n kube-system rollout restart daemonset/cilium
 ```
+
+certgen overwrites `hubble-server-certs` and `hubble-relay-client-certs` in
+place. It keeps an existing `cilium-ca` (`--ca-reuse-secret`), so to rotate the
+CA as well, delete `cilium-ca` *before* creating the Job, never after.
+Deleting after the Job runs is how the 2026-12-11 outage happened: the README
+used to list a bare `delete secret` plus restarts as the rotation.
+
+**Talos can prune them too.** These Secrets once came from the `helm`-method
+render, so they were recorded in the Talos bootstrap inventory
+(`cm/talos-bootstrap-manifests-inventory`) and carried its
+`config.k8s.io/owning-inventory` annotation. The rendered manifest no longer
+contains them, so the next `talosctl upgrade-k8s` that ran its prune step deleted
+all three (2026-12-11, along with kube-proxy). They are out of the inventory
+now. If a re-render ever moves the Secrets out of `talos/manifests/cilium.yaml`
+again, regenerate them with the Job above straight after `upgrade-k8s`.
