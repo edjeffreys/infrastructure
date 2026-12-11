@@ -59,3 +59,72 @@ Go one node at a time:
 
 Memory budget on the 64 GB host: the control planes take 3 × 6 GB and the
 workers 5 × 8 GB, 58 GB in total.
+
+## OpenTofu
+
+Terraform Cloud was dropped in December 2026 after HashiCorp's HCP Terraform
+breach (HCSEC-2026-64). This module now runs on OpenTofu from
+`.github/workflows/tofu.yaml`.
+
+- **State**: Garage (S3) on TrueNAS, bucket `tofu-state`, key
+  `proxmox/terraform.tfstate`, endpoint `http://10.60.0.233:30188`. Encrypted
+  with a passphrase (`backend.tf`). `edjeffreys/firewall` reads it for the
+  Talos MACs, using the same passphrase. A daily ZFS snapshot of
+  `main0/garage` covers deletion. There's no state lock: applies run one at a
+  time, and plans use `-lock=false`.
+- **Plans** run on PRs from Ed, Renovate or Dependabot on same-repo branches,
+  using the read-only token. They're posted as a PR comment.
+- **Applies** run on merge to `master`, in the `production` environment, after
+  Ed approves the deployment.
+
+Secrets (Settings → Secrets and variables). The names are the same in both
+places, and the environment's values take precedence for the apply job:
+
+| Name | Repository and Dependabot secrets (plan) | `production` environment secrets (apply) |
+|---|---|---|
+| `PROXMOX_VE_API_TOKEN` | `tofu@pve!plan=<uuid>`, role PVEAuditor | `tofu@pve!apply=<uuid>`, role Administrator |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Garage key `tofu` | same |
+| `STATE_PASSPHRASE` | 1Password `OpenTofu – state passphrase` | same |
+
+The apply token is Administrator because this module also manages Proxmox
+users, roles and ACLs (`csi.tf`).
+
+**Raw PCI passthrough needs root@pam.** talos-worker-0's `hostpci` uses a
+raw `id`, and Proxmox lets only root@pam set those, never a token. Any change
+that rewrites that block fails at apply. The fix is a Datacenter → Resource
+Mappings → PCI entry for the iGPU, referenced as `mapping` instead of `id`.
+
+### The runner
+
+The jobs run on a self-hosted runner labelled `tofu`. It's an LXC on the
+management network, set up by hand like the Terraform Cloud agent it replaces
+(LXC 900, stopped after the breach). Not `arc-runners`: an apply restarts the
+VMs those pods run on. The LXC carries two runner services, one registered to
+this repo and one to `edjeffreys/firewall`, both labelled `tofu`. GitHub has
+no user-level runners.
+
+This repo is public, so its runner can be reached by any workflow a PR edits.
+The repository's **Restrict actors** policy (see "Who may trigger a workflow"
+in CLAUDE.md) is what keeps that to Ed, Renovate and Dependabot. The plan
+job's author check is defence in depth only, because a PR can edit it.
+
+The management network reaches Garage through the firewall policy **Mng to
+TrueNAS Garage S3** (tcp 30188). It was created by hand, because no runner
+could apply it before this move.
+
+### Migrating from Terraform Cloud
+
+From a machine that can reach Garage (the runner LXC):
+
+1. Download the `proxmox` workspace's latest state from Terraform Cloud, as
+   `terraform.tfstate` in this directory.
+2. Export `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
+   `TF_VAR_state_passphrase`, then run `tofu init -migrate-state`. OpenTofu
+   moves the local state into Garage.
+3. Plan with the apply token: `PROXMOX_VE_API_TOKEN=... tofu plan`. Expect no
+   changes, or only #317's resources if that has merged.
+4. Apply once, so the state is re-encrypted, then remove the `unencrypted`
+   fallback from `backend.tf`.
+
+If the state can't be exported, rebuild it with `import` blocks: the VMs
+import as `<node>/<vm_id>`, and the IDs are in `talos.tf`.

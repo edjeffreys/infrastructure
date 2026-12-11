@@ -519,8 +519,11 @@ one down.
 ## Terraform
 
 - **Provider**: Proxmox (`bpg/proxmox`)
-- **Backend**: Terraform Cloud — org `Skaal`, workspace `proxmox`
+- **Tool**: OpenTofu, from `.github/workflows/tofu.yaml` on the management-network `tofu` runner (Terraform Cloud dropped Dec 2026 after the HCP Terraform breach)
+- **State**: Garage S3 on TrueNAS (`tofu-state/proxmox/terraform.tfstate`), encrypted; shared read with `edjeffreys/firewall`
+- **Auth**: Proxmox API tokens `tofu@pve!plan` (PRs) and `tofu@pve!apply` (master, `production` environment with Ed as reviewer)
 - **Parallelism**: `TF_CLI_ARGS_apply=-parallelism=1` — prevents simultaneous VM changes
+- An agent may run `tofu fmt` and `tofu init -backend=false` + `tofu validate` only; see `terraform/proxmox/README.md`
 - VMs provisioned via cloud-init; no Packer templates
 
 ---
