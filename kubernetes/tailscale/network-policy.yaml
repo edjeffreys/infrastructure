@@ -154,9 +154,6 @@ spec:
             k8s:io.kubernetes.pod.namespace: longhorn-system
     - toEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: actual-budget
-    - toEndpoints:
-        - matchLabels:
             k8s:io.kubernetes.pod.namespace: zigbee2mqtt
       toPorts:
         - ports:

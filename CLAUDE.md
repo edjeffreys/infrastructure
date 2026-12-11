@@ -382,9 +382,6 @@ as the upstream Servarr guide says, fails on PostgreSQL 15+.
 sabnzbd has no database; plex, emby and pinchflat have no upstream Postgres support.
 mealie, paperless and grafana all support it and are still on SQLite.
 
-actual-budget is permanent, not pending: its sync protocol makes each budget a
-SQLite file the server ships to clients whole, so there is nothing to migrate.
-
 **Backups**: Longhorn `backup-daily` copies both instance volumes of each Cluster to TrueNAS
 (crash-consistent, no PITR). A volume opts in through PVC labels, and **must keep the
 `default` group label too**, or it drops out of the daily trim. See `kubernetes/longhorn/README.md`.
@@ -556,7 +553,6 @@ See `kubernetes/arc-systems/README.md` for the full setup and a diagnosis runboo
 | arr-postgres | arr | pia | CNPG cluster for the arr stack |
 | pia-egress | pia-egress | pia | blackbox-exporter DaemonSet probing internet through the router's PIA VPN; `PIAEgressDown` points at the tunnel itself — see `kubernetes/pia-egress/README.md` |
 | mealie | mealie | standard | |
-| actual-budget | actual-budget | standard | SQLite only — see "Not migrated" above |
 | paperless | paperless | standard | Helm chart, Tailscale ingress |
 | nats | nats | standard | 3-node JetStream, mTLS (`verify_and_map`); adding a client is three changes — see `kubernetes/nats/README.md` |
 | nats-mqtt | nats-mqtt | standard | 3-node leaf of `nats`, MQTT 3.1.1 on dual-stack VIP `10.0.0.211`/`::211` — TLS-only `mqtt.skaal.dev:8883` (Let's Encrypt) — the only NATS port on the LAN. HA 2027.1.0 drops MQTT 3.1.1, see the README's MQTT 5 deadline; see `kubernetes/nats-mqtt/README.md` |
