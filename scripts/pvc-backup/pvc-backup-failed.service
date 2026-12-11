@@ -1,0 +1,7 @@
+# Proxmox's postfix forwards root's mail to the address set at install.
+[Unit]
+Description=Mail root the pvc-backup failure log
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '{ hostname | sed "s/^/Subject: pvc-backup failed on /"; echo; journalctl -u pvc-backup --since -1d -n 80 --no-pager; } | /usr/sbin/sendmail root'

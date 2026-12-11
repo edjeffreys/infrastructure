@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up proxmox-csi volumes from LVM-thin snapshots
+After=network-online.target
+Wants=network-online.target
+OnFailure=pvc-backup-failed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pvc-snapshot-backup.sh
+Nice=10
+IOSchedulingClass=idle

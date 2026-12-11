@@ -39,6 +39,123 @@ to the nats-mqtt leaf as MQTT user `proxmox`; HA discovers it as
 There is no `nvidia-smi` here (the iGPU is passed through to `talos-worker-0`),
 so the GPU fields are skipped.
 
+## PVC backups
+
+`scripts/pvc-backup/` backs up every bound `proxmox-local` volume nightly at
+03:00, from an LVM-thin snapshot, to Garage on TrueNAS with restic. The
+proxmox-csi token cannot take snapshots (that needs `root@pam`), but root on
+the host can, and a thin snapshot is instant and atomic. Each volume's copy is
+crash-consistent, the same as pulling the power, which ext4, SQLite and
+Postgres all recover from. The copies are not consistent with each other.
+
+For each volume, `pvc-snapshot-backup.sh`:
+
+1. Lists PVs from the Kubernetes API, using the read-only `pvc-backup` token in
+   `kubernetes/cluster-access/`, to map `vm-9999-pvc-<uid>` LVs to
+   `<namespace>/<claim>`. Unbound volumes are skipped.
+2. Snapshots the LV as `pvcbk-pvc-<uid>` and mounts it read-write under
+   `/run/pvc-backup/<namespace>/<claim>`. Read-write lets ext4 replay its
+   journal onto the snapshot.
+3. Runs `restic backup`, tagged `ns=`, `claim=` and `lv=`, then unmounts and
+   removes the snapshot.
+
+Afterwards it keeps 7 daily, 4 weekly and 6 monthly snapshots per claim, and
+prunes on Sundays. A deleted claim keeps its last snapshots until you forget
+them by hand.
+
+**Skipped by default:**
+- Prometheus and Alertmanager (`monitoring/(prometheus|alertmanager)-*`)
+- the buildkit cache
+
+Set `EXCLUDE` in the env file to change this. Everything else, new volumes
+included, is backed up without any configuration.
+
+**Safety:**
+- The script never removes an LV whose name lacks the `pvcbk-` prefix.
+- It cleans up snapshots left by a crashed run before starting.
+- It skips the run entirely if the thin pool is at least 85% full. A
+  snapshot only grows by the blocks written during its backup, but this is the
+  pool every VM depends on.
+
+**Alerting:** a failed run mails root through Proxmox's postfix
+(`pvc-backup-failed.service`). A timer that never fires sends nothing; check
+`systemctl list-timers pvc-backup.timer`.
+
+### Setup
+
+1. On TrueNAS, with `g` meaning `sudo docker exec ix-garage-garage-1 /garage`:
+   ```bash
+   g bucket create pvc-backups
+   g key create pvc-backup
+   g bucket allow --read --write pvc-backups --key pvc-backup
+   ```
+2. Create the 1Password item `Proxmox PVC backup` with:
+   - the key's ID and secret;
+   - a generated `RESTIC_PASSWORD` (letters and digits). Without it, the
+     backups cannot be read.
+3. On the host, install jq and restic. Debian's restic is too old for
+   `restore --delete`, so use the release binary:
+   ```bash
+   apt install jq
+   curl -fsSL https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2 | bunzip2 > /usr/local/bin/restic
+   chmod 755 /usr/local/bin/restic
+   ```
+4. Copy `scripts/pvc-backup/` to the host (scp), then install it from there:
+   ```bash
+   install -m 755 pvc-snapshot-backup.sh /usr/local/bin/
+   install -m 644 pvc-backup.service pvc-backup.timer pvc-backup-failed.service /etc/systemd/system/
+   ```
+5. From a machine with kubectl, put the token and CA on the host in
+   `/etc/pvc-backup/` (mode 700). Then write `env` from `env.example`, mode 600.
+   ```bash
+   kubectl -n cluster-access get secret pvc-backup-token -o jsonpath='{.data.token}' | base64 -d
+   ```
+   ```bash
+   kubectl -n cluster-access get secret pvc-backup-token -o jsonpath='{.data.ca\.crt}' | base64 -d
+   ```
+6. Check the API is reachable from the host over the management network:
+   ```bash
+   curl -s --cacert /etc/pvc-backup/ca.crt -H "Authorization: Bearer $(cat /etc/pvc-backup/token)" https://10.0.0.200:6443/api/v1/persistentvolumes | jq '.items | length'
+   ```
+7. Do a first run, test the failure mail, then enable the timer:
+   ```bash
+   systemctl daemon-reload
+   systemctl start pvc-backup.service; journalctl -u pvc-backup -n 50
+   systemctl start pvc-backup-failed.service
+   systemctl enable --now pvc-backup.timer
+   ```
+
+### Browsing and restoring
+
+Load the env file first: `set -a; . /etc/pvc-backup/env; set +a`. Then:
+
+```bash
+restic snapshots --tag claim=radarr-config-local
+restic ls latest --tag claim=radarr-config-local
+```
+
+To restore over an existing volume:
+
+1. Suspend the app's Flux Kustomization and scale the app to zero. Wait until
+   its `VolumeAttachment` has gone, so the disk is detached from its VM. Never
+   mount an LV that a running VM is using.
+2. On the host:
+   ```bash
+   lvchange -ay pve/vm-9999-pvc-<uid>
+   mount /dev/pve/vm-9999-pvc-<uid> /mnt
+   restic restore <snapshot>:/run/pvc-backup/<namespace>/<claim> --target /mnt --delete
+   umount /mnt
+   ```
+   `--delete` removes files that are not in the snapshot. Drop it to keep them.
+3. Resume the Kustomization.
+
+If the volume itself is gone, let the app create a fresh PVC and start once,
+so the LV exists. Then restore into it the same way. The claim name can differ
+from the one in the snapshot.
+
+Test a restore now and then. A backup that has never been restored is a hope,
+not a backup.
+
 ## Changing control-plane VM hardware
 
 The three `talos-cp-*` VMs set `reboot_after_update = false`. Without it, an

@@ -17,7 +17,8 @@ Single Proxmox node: `proxmox-mini-1` — 16 CPU cores, 64GB RAM.
 
 The host and TrueNAS carry hand-made settings that no code manages — the CPU
 governor, GPU persistence mode, and a cron on each publishing power to MQTT
-(`scripts/host-power-mqtt.py`). See `terraform/proxmox/README.md` and
+(`scripts/host-power-mqtt.py`), plus the nightly PVC backup timer on the Proxmox host
+(`scripts/pvc-backup/`). See `terraform/proxmox/README.md` and
 `truenas/README.md`.
 
 ---
@@ -325,8 +326,9 @@ Two storage classes — pick per workload:
 - **`proxmox-local`** (default; CSI driver `csi.proxmox.sinextra.dev`, `kubernetes/proxmox-csi`):
   app config, databases, JetStream, caches. Each PV is an LVM-thin volume on `local-lvm`,
   hot-plugged into the worker VM running the pod, so it follows the pod between VMs (standard
-  and PIA). RWO only, one copy, **no backups yet**. Workers carry `ignore_changes = [disk]` in
-  Terraform, or an apply would detach PVs.
+  and PIA). RWO only, one copy. A timer on the Proxmox host snapshots every bound volume nightly and
+  backs it up to Garage with restic (`terraform/proxmox/README.md`, "PVC backups"). Workers
+  carry `ignore_changes = [disk]` in Terraform, or an apply would detach PVs.
 - **`nfs`** (TrueNAS, CSI driver `csi-driver-nfs`): bulk/shared data. `ReadWriteMany`, pods
   reschedule freely. Used for large media PVCs (`*-media-nfs`, 10Ti) and shared/consume dirs
   (loki, paperless consume/export/media, conform state). Name it explicitly.
@@ -341,8 +343,8 @@ Longhorn was removed in Dec 2026: two replicas on VMs sharing one NVMe doubled e
   old PVC `kustomize.toolkit.fluxcd.io/prune=disabled` (or `helm.sh/resource-policy=keep`)
   first so it survives as a fallback.
 - **Clones and VolumeSnapshots need `root@pam`**, hard-coded in Proxmox (the storage copy
-  endpoint declares no permissions), so they are unavailable to the CSI token. VolSync
-  backups can therefore only use `copyMethod: Direct`.
+  endpoint declares no permissions), so they are unavailable to the CSI token. Backups therefore
+  snapshot on the host, not through CSI.
 - Nodes have an empty `providerID`; the controller finds VMs by node name instead, a few
   seconds slower per attach. The Proxmox CCM would fix it.
 - Rotating the CSI token is a manual `pveum` step: see `terraform/proxmox/README.md`.
@@ -394,9 +396,9 @@ as the upstream Servarr guide says, fails on PostgreSQL 15+.
 sabnzbd has no database; plex, emby and pinchflat have no upstream Postgres support.
 mealie, paperless and grafana all support it and are still on SQLite.
 
-**Backups**: none since Longhorn's removal. Streaming replication keeps a second copy on the
-other PIA node, which is no protection against losing the shared disk. A logical `pg_dump`
-CronJob is the planned fix.
+**Backups**: each instance's volume is in the host-side PVC backup (crash-consistent, which
+Postgres recovers from). There is no point-in-time recovery; the Barman Cloud plugin would add
+it.
 
 ---
 
