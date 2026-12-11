@@ -4,4 +4,3 @@ metadata:
   name: monitoring
   labels:
     pod-security.kubernetes.io/enforce: privileged
-    goldilocks.fairwinds.com/enabled: "true"

@@ -154,9 +154,9 @@ jobs:
         # One exclusion:
         #   *-values.yaml  Helm values, not manifests. Same glob ArgoCD uses in
         #                  `directory.exclude`. Note this must stay a filename
-        #                  match — descheduler-values.yaml starts with
-        #                  `kind: CronJob`, so sniffing the content would
-        #                  misclassify it.
+        #                  match — a values file can start with a `kind:`
+        #                  key (descheduler's did), so sniffing the content
+        #                  would misclassify it.
         #
         # kubernetes/kube-system/coredns.yaml used to need a second exclusion:
         # as a bare partial Deployment it had no selector and no containers and

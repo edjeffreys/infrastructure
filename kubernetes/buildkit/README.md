@@ -73,7 +73,7 @@ which is why the claim was renamed from `buildkit-cache` when it moved off
 
 `longhorn-single` uses `dataLocality: best-effort`, so the replica follows the
 pod. For buildkitd that is the wrong trade. A pod that comes back on another
-node (a Renovate buildkit bump, a descheduler eviction, a drain) makes Longhorn
+node (a Renovate buildkit bump, a drain) makes Longhorn
 rebuild the whole ~9 GB cache onto the new node, then drop the old copy. Every
 worker VM sits on the one Proxmox NVMe, so that copy stalls I/O for the whole
 cluster, and it moves 9 GB of usage between nodes' EPHEMERAL partitions.
