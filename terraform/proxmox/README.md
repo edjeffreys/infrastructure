@@ -113,8 +113,11 @@ same way: see `kubernetes/pve-exporter/README.md`.
 `proxmox_download_file` checks the Talos ISO URL for upstream changes by
 asking the *host* to fetch its metadata (`query-url-metadata`), which
 PVEAuditor cannot do. Without it every PR plan warned "Could not read the file
-metadata from URL" while applies, as Administrator, checked fine. The
-privilege returns only a URL's name, size and type: downloading also needs
+metadata from URL" while applies, as Administrator, checked fine. An ACL on a
+path replaces what the token inherits from `/` there rather than adding to it,
+so the same file restates PVEAuditor on the node; without that the token held
+*only* `Sys.AccessNetwork` on the node. The privilege returns only a URL's
+name, size and type: downloading also needs
 `Datastore.AllocateTemplate`, which the plan token does not have. The runner
 already sits on the management network, so it adds no reach PR code lacked.
 
