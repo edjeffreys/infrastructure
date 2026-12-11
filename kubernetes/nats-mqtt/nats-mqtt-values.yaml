@@ -20,7 +20,7 @@ config:
     fileStore:
       pvc:
         size: 256Mi
-        storageClassName: longhorn-single
+        storageClassName: proxmox-local
       # Below the PVC, so JetStream hits its own limit before ext4 is full.
       maxSize: 200Mi
     merge:

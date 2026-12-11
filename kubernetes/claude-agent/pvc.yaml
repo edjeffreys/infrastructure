@@ -1,21 +1,13 @@
 ---
-# Holds ~/.claude (Remote Control registration, session history, settings) and
-# the repo checkout. Losing it means re-pairing the session from scratch, so it
-# is longhorn rather than an emptyDir.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: claude-agent-home
+  name: claude-agent-home-local
   namespace: claude-agent
-  # Longhorn mirrors these onto the volume, so dropping default stops its trim.
-  labels:
-    recurring-job.longhorn.io/source: enabled
-    recurring-job-group.longhorn.io/default: enabled
-    recurring-job-group.longhorn.io/backup: enabled
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: longhorn
+  storageClassName: proxmox-local
   resources:
     requests:
       storage: 20Gi
