@@ -86,7 +86,6 @@ rules:
   - apiGroups:
       - cilium.io
       - argoproj.io
-      - longhorn.io
       - postgresql.cnpg.io
       - monitoring.coreos.com
       - tailscale.com

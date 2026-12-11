@@ -85,10 +85,9 @@ controller. These conventions predate the migration and still hold.
 holds two apps.
 
 **Namespaces are left at whatever upstream calls them** and are deliberately
-*not* forced to match: `longhorn` → `longhorn-system`, `cnpg` → `cnpg-system`,
+*not* forced to match: `cnpg` → `cnpg-system`,
 `onepassword` → `onepassword-operator`, and `metrics-server`/`storage` →
-`kube-system`. Longhorn in particular hardcodes `longhorn-system` internally and
-will not start elsewhere. `cilium` and `storage` are cluster-scoped only and own
+`kube-system`. `cilium` and `storage` are cluster-scoped only and own
 no namespace.
 
 ### Filenames inside `kubernetes/<app>/`
@@ -321,26 +320,32 @@ webhook deadlock — are in `kubernetes/homelab-ca/README.md`.
 
 ## Storage
 
-Three storage classes — pick per workload:
+Two storage classes — pick per workload:
 
+- **`proxmox-local`** (default; CSI driver `csi.proxmox.sinextra.dev`, `kubernetes/proxmox-csi`):
+  app config, databases, JetStream, caches. Each PV is an LVM-thin volume on `local-lvm`,
+  hot-plugged into the worker VM running the pod, so it follows the pod between VMs (standard
+  and PIA). RWO only, one copy, **no backups yet**. Workers carry `ignore_changes = [disk]` in
+  Terraform, or an apply would detach PVs.
 - **`nfs`** (TrueNAS, CSI driver `csi-driver-nfs`): bulk/shared data. `ReadWriteMany`, pods
-  reschedule freely (no `ReadWriteOnce` lock-in). Used for large media PVCs (`*-media-nfs`,
-  10Ti) and shared/consume dirs (loki, paperless consume/export/media).
-- **`longhorn`** (replicated block on worker-node local disk): app config + databases.
-  Mostly `ReadWriteOnce`. Used for prometheus, grafana, alertmanager, plex-config (25Gi),
-  emby-config, mealie, paperless data, and all arr-stack `-config` volumes.
-- **`proxmox-local`** (CSI driver `csi.proxmox.sinextra.dev`, `kubernetes/proxmox-csi`): each PV
-  is an LVM-thin volume on `local-lvm`, hot-plugged into the worker VM running the pod, so it
-  follows the pod between VMs. No replication, RWO only. Replacing `longhorn`; so far it
-  holds the buildkit cache and the ARC work volumes. Workers carry `ignore_changes = [disk]`
-  in Terraform, or an apply would detach PVs.
+  reschedule freely. Used for large media PVCs (`*-media-nfs`, 10Ti) and shared/consume dirs
+  (loki, paperless consume/export/media, conform state). Name it explicitly.
 
-**Longhorn layout/gotcha**: Longhorn data lives at `/var/lib/longhorn/` on each *worker* VM
-(standard + PIA), ~62 GiB per VM, XFS, ~5.7 GiB reserved. All worker VMs sit on the **single
-Proxmox physical disk**, and Longhorn keeps 2 replicas per volume across VMs → every write
-hits the same physical disk ~2×. This is the main source of I/O contention under load;
-keep heavy-write volumes (prometheus retention) modest. Check disk headroom via the
-`longhorn.io/v1beta2 Node` CRD `.status.diskStatus` (`storageAvailable`/`storageMaximum`).
+Longhorn was removed in Dec 2026: two replicas on VMs sharing one NVMe doubled every write.
+
+**`proxmox-local` gotchas**:
+- `WaitForFirstConsumer`: a new PVC stays `Pending` until a pod mounts it. Normal.
+- A bound PVC's storage class is immutable, so moving a volume means a **new PVC name**
+  (the migration used `<name>-local`) and a one-off copy Job (`cp -a`, then a checksum diff).
+  For a chart-owned PVC, point the chart at a git-managed one via `existingClaim`. Mark the
+  old PVC `kustomize.toolkit.fluxcd.io/prune=disabled` (or `helm.sh/resource-policy=keep`)
+  first so it survives as a fallback.
+- **Clones and VolumeSnapshots need `root@pam`**, hard-coded in Proxmox (the storage copy
+  endpoint declares no permissions), so they are unavailable to the CSI token. VolSync
+  backups can therefore only use `copyMethod: Direct`.
+- Nodes have an empty `providerID`; the controller finds VMs by node name instead, a few
+  seconds slower per attach. The Proxmox CCM would fix it.
+- Rotating the CSI token is a manual `pveum` step: see `terraform/proxmox/README.md`.
 
 ---
 
@@ -387,10 +392,9 @@ as the upstream Servarr guide says, fails on PostgreSQL 15+.
 sabnzbd has no database; plex, emby and pinchflat have no upstream Postgres support.
 mealie, paperless and grafana all support it and are still on SQLite.
 
-**Backups**: Longhorn `backup-daily` copies both instance volumes of each Cluster to TrueNAS
-(crash-consistent, no PITR). A volume opts in through PVC labels, and **must keep the
-`default` group label too**, or it drops out of the daily trim. See `kubernetes/longhorn/README.md`.
-A logical `pg_dump` CronJob is still worth having for portable restores.
+**Backups**: none since Longhorn's removal. Streaming replication keeps a second copy on the
+other PIA node, which is no protection against losing the shared disk. A logical `pg_dump`
+CronJob is the planned fix.
 
 ---
 
@@ -606,8 +610,7 @@ All workloads via Tailscale ingress. Traefik installed, internal only (+ homeass
 - **CNPG role secrets**: `spec.managed.roles` requires a `kubernetes.io/basic-auth` Secret, which `OnePasswordItem` cannot produce. Prefer one Cluster per namespace and reuse the auto-generated `<cluster>-app` Secret.
 - **New CNPG namespace ⇒ update `kubernetes/cnpg/network-policy.yaml`**: `allow-instance-egress` lists the namespaces the operator may reach its instances in. Omit one and it fails *quietly* — Postgres serves queries normally, but the Cluster hangs at `Instance Status Extraction Error: HTTP communication issue` and never builds its replica.
 - **CNPG single-instance blocks node drains**: CNPG gives every Cluster a PDB, and for `instances: 1` that PDB deliberately prevents draining the node the instance is on — there is nowhere to switch over to, so a Talos upgrade drain hangs indefinitely rather than failing. Use `instances: 2` with `podAntiAffinityType: required`, or set `enablePDB: false` and accept the outage. Applies to any new Cluster, not just `arr-postgres`.
-- **Talos drains on upgrade but ignores PodDisruptionBudgets** ([siderolabs/talos#9882](https://github.com/siderolabs/talos/issues/9882)), so a PDB is not what keeps a node upgrade safe here. Nothing stops the next node going down while a Longhorn volume is still rebuilding from the last one — rebuilds run to ~90s. `scripts/upgrade-workers.sh` gates on live Longhorn and CNPG health between nodes rather than sleeping a fixed interval, which is the only thing enforcing the interval. Control planes are deliberately not in that script: different schematic, and they need an `etcd members`/`etcd alarm list` check between each.
-- **Longhorn's `nodeDrainPolicy` is `always-allow`, deliberately.** The default, `block-if-contains-last-replica`, only ever blocks on the volumes created with `numberOfReplicas: 1` — the four CNPG databases and the Prometheus TSDB — where the data is either replicated at the Postgres layer or rebuildable, so the protection is redundant. It also fails opaquely: the symptom is a drain timeout (`client rate limiter Wait returned an error ... context deadline`) rather than a stated refusal, and it aborts the Talos upgrade leaving the node cordoned. Two-replica volumes only trip it when a replica is already unhealthy, which `scripts/upgrade-workers.sh` gates on between nodes. Do not "fix" this back to the default: it was changed because every node upgrade otherwise required hand-toggling the setting mid-flight.
+- **Talos drains on upgrade but ignores PodDisruptionBudgets** ([siderolabs/talos#9882](https://github.com/siderolabs/talos/issues/9882)), so a PDB is not what keeps a node upgrade safe here. Nothing stops the next node going down while CNPG or JetStream is still catching up from the last one. `scripts/upgrade-workers.sh` gates on live CNPG and NATS health between nodes rather than sleeping a fixed interval, which is the only thing enforcing the interval. Control planes are deliberately not in that script: different schematic, and they need an `etcd members`/`etcd alarm list` check between each.
 - **arr migration to Postgres**: scale the Deployment to 0 **in git** — `kubectl scale` is reverted by `selfHeal` mid-migration. See `scripts/cnpg-migration/README.md`.
 - **Seerr's `migrations` table is dialect-specific**: SQLite and Postgres have separate migration sets, so it must NOT be copied during a migration or Seerr crashloops replaying `InitialMigration...` over an existing schema. The arr apps' `VersionInfo` is dialect-neutral and *should* be copied. Handled by `EXCLUDE_TABLES` in `migrate.sh`.
 - **Tailscale StatefulSets**: created by the Tailscale operator, not from git. ArgoCD needed `resourceExclusions` to stop diffing them; Flux never sees them, since they are not in any Kustomization inventory.
@@ -617,5 +620,5 @@ All workloads via Tailscale ingress. Traefik installed, internal only (+ homeass
 - **Tailnet Lock signs devices, not services**: swapping a Tailscale Ingress for an exposed Service (or vice versa) destroys one tailnet device and creates another, and the new one is **locked out** until signed — no connectivity, and nothing in the app logs explains it. Check `tailscale lock status` inside the `ts-<name>-0` pod in `tailscale`, then run the printed `tailscale lock sign ...` on a node holding a trusted signing key. Also: the old hostname served HTTPS, so browsers may hold HSTS for it and silently upgrade `http://` back to `https://`.
 - **Talos extensions need `upgrade`, not `apply-config`**: adding `siderolabs/i915` to `talconfig.yaml` changes the *installer image*. Existing nodes only pick it up via `talosctl upgrade --image factory.talos.dev/metal-installer/<id>:<ver>`. The schematic hash covers list **order**, so read it from `talhelper genurl installer` rather than recomputing — and keep `talos_worker_schematic_id` in `terraform/proxmox/talos.tf` in step, or a rebuilt node comes back without extensions.
 - **PIA node taint**: `node-type=pia:NoExecute` only — `NoExecute` prevents scheduling; `NoSchedule` redundant, don't add.
-- **PSA privileged namespaces**: `tailscale`, `monitoring`, `loki`, `longhorn-system` need `pod-security.kubernetes.io/enforce: privileged` — enforced via namespace manifests in git.
+- **PSA privileged namespaces**: `tailscale`, `monitoring`, `loki`, `proxmox-csi` need `pod-security.kubernetes.io/enforce: privileged` — enforced via namespace manifests in git.
 - **Bootstrap order**: 1Password operator healthy before `OnePasswordItem` creates secrets. cert-manager healthy before issuers work.
