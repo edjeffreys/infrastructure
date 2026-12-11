@@ -15,14 +15,7 @@ nodeSelector:
 persistence:
   data:
     enabled: true
-    storageClass: longhorn
-    accessMode: ReadWriteOnce
-    size: 1.5Gi
-    # Longhorn mirrors these onto the volume, so dropping default stops its trim.
-    labels:
-      recurring-job.longhorn.io/source: enabled
-      recurring-job-group.longhorn.io/default: enabled
-      recurring-job-group.longhorn.io/backup: enabled
+    existingClaim: paperless-data
   media:
     enabled: true
     storageClass: nfs
