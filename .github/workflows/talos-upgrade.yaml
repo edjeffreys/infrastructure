@@ -9,11 +9,12 @@ jobs:
     env:
       # Upgrades MUST use the factory image carrying the node's schematic.
       # ghcr.io/siderolabs/installer ships no system extensions, so upgrading
-      # with it silently strips iscsi-tools, nfs-utils, util-linux-tools and
-      # tailscale — taking Longhorn and NFS down across the cluster.
+      # with it silently strips i915, nfs-utils, tailscale and the rest —
+      # taking NFS and plex's iGPU down across the cluster.
       # Control plane and workers have different extension sets, hence two IDs.
+      # SCHEMATIC_WORKER must equal talos_worker_schematic_id in terraform/proxmox/talos.tf.
       SCHEMATIC_CP: 7d4c31cbd96db9f90c874990697c523482b2bae27fb4631d5583dcd9c281b1ff
-      SCHEMATIC_WORKER: bcee35443222bda504c4a66bd9900decbf0f0e20e26f03d51f1a71354ed1ef4f
+      SCHEMATIC_WORKER: bb2bf97151447e3e0b8e3b0726805f1050a59e4e780b366211ba71bc19c07a7c
     steps:
       - name: Checkout
         uses: actions/checkout@v7
