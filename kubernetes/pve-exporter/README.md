@@ -5,16 +5,28 @@ scrapes the Proxmox API on `proxmox-mini-1` (`10.0.0.2:8006`) as
 `prometheus@pve!exporter`, a read-only `PVEAuditor` token. Its user and ACLs are
 in `terraform/proxmox/pve-exporter.tf`; the token itself is made by hand.
 
-It exists for one alert. Every VM disk and every `proxmox-local` volume is
-thin-provisioned on the `local-lvm` pool, so their sizes add up to far more than
-the pool holds. If the pool fills, Proxmox pauses the VMs writing to it: the
-whole cluster at once, with no in-cluster symptom beforehand. Longhorn's disk
-alerts used to stand in for this; they went with it.
+It exists for two resources nothing else watches: the host's disk pool and its
+RAM.
+
+**Disk.** Every VM disk and every `proxmox-local` volume is thin-provisioned on
+the `local-lvm` pool. Their sizes fit today (638 GiB provisioned of 794, Dec
+2026), but nothing stops a new PVC or a resize taking them past the pool, and a
+thin volume claims space only as it is written. If the pool fills, Proxmox
+pauses the VMs writing to it: the whole cluster at once, with no in-cluster
+symptom beforehand. Longhorn's disk alerts used to stand in for this; they went
+with it.
+
+**RAM.** The running guests are allocated 64 GiB on a 63 GiB host (Dec 2026),
+and the host runs at ~88% used. It works because guests rarely touch all of
+their memory. If they do, the host's OOM killer kills a whole VM, a control
+plane or worker, not a pod. Headroom, cheapest first: shrink the control-plane
+VMs (6 GB each, ~3 GB used), or turn on ballooning.
 
 | Alert | Fires at |
 |---|---|
 | `ProxmoxThinPoolFilling` | pool data > 80% for 15m |
 | `ProxmoxThinPoolNearlyFull` | pool data > 90% for 5m |
+| `ProxmoxHostMemoryHigh` | host RAM > 93% for 15m |
 | `ProxmoxExporterDown` | no pool metrics for 15m |
 
 It also exports per-VM CPU, memory, disk and network, and the host's own.

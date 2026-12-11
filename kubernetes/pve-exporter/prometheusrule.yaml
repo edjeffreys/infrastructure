@@ -27,6 +27,15 @@ spec:
             summary: "local-lvm is {{ $value | humanizePercentage }} full."
             description: "A full thin pool pauses every VM on the host, the whole cluster at once. Free space now — see kubernetes/pve-exporter/README.md."
 
+        - alert: ProxmoxHostMemoryHigh
+          expr: pve_memory_usage_bytes{id=~"node/.+"} / pve_memory_size_bytes{id=~"node/.+"} > 0.93
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.id }} RAM is {{ $value | humanizePercentage }} used."
+            description: "Guests are allocated more RAM than the host has. If it runs out, the host's OOM killer kills a whole VM — see kubernetes/pve-exporter/README.md."
+
         # Without this, a broken exporter looks the same as a pool with room.
         - alert: ProxmoxExporterDown
           expr: absent(pve_disk_size_bytes{id=~"storage/.+/local-lvm"})
