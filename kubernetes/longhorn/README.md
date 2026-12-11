@@ -44,7 +44,7 @@ group, and `filesystem-trim-daily` would stop trimming it.
 
 | Volume | Where the labels live |
 |---|---|
-| `actual-budget-data`, `claude-agent-home`, `emby-config`, `mealie-data`, `plex-config`, `radarr-config`, `sabnzbd-config`, `seerr-config`, `sonarr-config` | the app's `pvc.yaml` |
+| `claude-agent-home`, `emby-config`, `mealie-data`, `plex-config`, `radarr-config`, `sabnzbd-config`, `seerr-config`, `sonarr-config` | the app's `pvc.yaml` |
 | `paperless-paperless-ngx-data` | `persistence.data.labels` in `kubernetes/paperless/paperless-values.yaml` |
 | alertmanager | `kubernetes/monitoring/alertmanager-pvc.yaml` (see below) |
 | `arr-postgres-*` | `spec.inheritedMetadata` on the CNPG `Cluster` |
