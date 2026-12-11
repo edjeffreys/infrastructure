@@ -222,10 +222,13 @@ PR plans still warn `error waiting for network interfaces from QEMU agent`
 (403, `VM.Monitor`). That one is left: `VM.Monitor` also opens the QEMU monitor,
 which is far more than the IP readout it would buy.
 
-**Raw PCI passthrough needs root@pam.** talos-worker-0's `hostpci` uses a
-raw `id`, and Proxmox lets only root@pam set those, never a token. Any change
-that rewrites that block fails at apply. The fix is a Datacenter → Resource
-Mappings → PCI entry for the iGPU, referenced as `mapping` instead of `id`.
+**PCI passthrough goes through a resource mapping.** Proxmox lets only
+root@pam set a raw `hostpci` `id`, never a token. So the iGPU is registered as
+the PCI mapping `igpu` (`proxmox_hardware_mapping_pci.igpu` in `talos.tf`), and
+talos-worker-0 refers to it by name, which only needs `Mapping.Use`. If the
+mapping's `subsystem_id` or `iommu_group` stops matching the hardware, after a
+BIOS update or a board swap, worker-0 will not start. Re-read them with
+`pvesh get /nodes/proxmox-mini-1/hardware/pci`.
 
 ### The runner
 
