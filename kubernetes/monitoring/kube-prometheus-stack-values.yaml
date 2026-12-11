@@ -76,7 +76,7 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: longhorn
+          storageClassName: proxmox-local
           accessModes:
             - ReadWriteOnce
           resources:
@@ -114,7 +114,7 @@ alertmanager:
     storage:
       volumeClaimTemplate:
         spec:
-          storageClassName: longhorn
+          storageClassName: proxmox-local
           accessModes:
             - ReadWriteOnce
           resources:

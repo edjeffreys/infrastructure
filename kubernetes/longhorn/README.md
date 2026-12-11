@@ -46,17 +46,11 @@ group, and `filesystem-trim-daily` would stop trimming it.
 |---|---|
 | `claude-agent-home`, `emby-config`, `mealie-data`, `plex-config`, `radarr-config`, `sabnzbd-config`, `seerr-config`, `sonarr-config` | the app's `pvc.yaml` |
 | `paperless-paperless-ngx-data` | `persistence.data.labels` in `kubernetes/paperless/paperless-values.yaml` |
-| alertmanager | `kubernetes/monitoring/alertmanager-pvc.yaml` (see below) |
 | `arr-postgres-*` | `spec.inheritedMetadata` on the CNPG `Cluster` |
 
-**Alertmanager.** The PVC comes from the StatefulSet's `volumeClaimTemplate`,
-and Kubernetes never applies template changes to a PVC that already exists. So
-`alertmanager-pvc.yaml` is a partial patch that carries labels only, with the
-`ssa: merge` + `prune: disabled` recipe from `kubernetes/kube-system/coredns.yaml`. The
-PVC is in the Kustomization's inventory, so without `prune: disabled`, removing
-the file would delete Alertmanager's data rather than just its labels. On a
-fresh cluster the patch fails until the operator has created the PVC. That
-failure is loud and fixes itself.
+Alertmanager was backed up through a labels-only `alertmanager-pvc.yaml` patch
+until it moved to `proxmox-local`. It holds only silences, so it is no longer
+backed up at all.
 
 **CNPG: both instances, not one.** The plan was to back up one instance per
 cluster. There is no declarative way to pick one. `inheritedMetadata` is applied
