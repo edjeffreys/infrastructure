@@ -109,6 +109,19 @@ also drops its ACL; the next apply recreates it.
 The read-only `prometheus@pve!exporter` token (`pve-exporter.tf`) works the
 same way: see `kubernetes/pve-exporter/README.md`.
 
+**The plan token also holds `Sys.AccessNetwork` on the node** (`tofu-plan.tf`).
+`proxmox_download_file` checks the Talos ISO URL for upstream changes by
+asking the *host* to fetch its metadata (`query-url-metadata`), which
+PVEAuditor cannot do. Without it every PR plan warned "Could not read the file
+metadata from URL" while applies, as Administrator, checked fine. The
+privilege returns only a URL's name, size and type: downloading also needs
+`Datastore.AllocateTemplate`, which the plan token does not have. The runner
+already sits on the management network, so it adds no reach PR code lacked.
+
+PR plans still warn `error waiting for network interfaces from QEMU agent`
+(403, `VM.Monitor`). That one is left: `VM.Monitor` also opens the QEMU monitor,
+which is far more than the IP readout it would buy.
+
 **Raw PCI passthrough needs root@pam.** talos-worker-0's `hostpci` uses a
 raw `id`, and Proxmox lets only root@pam set those, never a token. Any change
 that rewrites that block fails at apply. The fix is a Datacenter → Resource
