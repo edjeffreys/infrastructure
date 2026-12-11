@@ -157,10 +157,8 @@ grafana:
     type: Recreate
   persistence:
     enabled: true
-    storageClassName: longhorn
-    accessModes:
-      - ReadWriteOnce
-    size: 5Gi
+    # A bound PVC's storage class is immutable, so the move needed a new name.
+    existingClaim: grafana-data
   # Secret created via OnePasswordItem — see grafana-secret.yaml
   admin:
     existingSecret: grafana-admin

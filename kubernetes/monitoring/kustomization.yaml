@@ -12,6 +12,7 @@ resources:
   - flux-dashboards.yaml
   - flux-monitoring.yaml
   - grafana-ingress.yaml
+  - grafana-pvc.yaml
   - grafana-secret.yaml
   - namespace.yaml
   - network-policy.yaml
