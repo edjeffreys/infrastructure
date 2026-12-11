@@ -21,7 +21,9 @@ It also exports per-VM CPU, memory, disk and network, and the host's own.
 
 ## Setup (one-off)
 
-After the tofu apply has created the user and ACLs, on the host:
+The token's ACL cannot be created before the token exists, and the token
+cannot be created before tofu has made the user. So the first apply fails
+with `no such token 'exporter'` after creating the user; then, on the host:
 
 ```bash
 pveum user token add prometheus@pve exporter --privsep 1
@@ -29,7 +31,9 @@ pveum user token add prometheus@pve exporter --privsep 1
 
 Put the printed uuid in a 1Password item `Proxmox Exporter` in the `Secrets`
 vault, field `token_value`. The pod sits in `CreateContainerConfigError` until it
-exists. Rotate the same way, after `pveum user token remove prometheus@pve exporter`
+exists. Re-run the failed apply to create the token's ACL.
+
+Rotate the same way, after `pveum user token remove prometheus@pve exporter`
 (removal drops the token's ACL; the next apply recreates it).
 
 ## Limits
