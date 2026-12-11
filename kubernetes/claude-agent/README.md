@@ -61,9 +61,8 @@ server process; without it, the idle-CPU and server-restart checks fail.
 
 Build intermediates do **not** go on the PVC. `CARGO_BUILD_BUILD_DIR` and
 `ZIG_GLOBAL_CACHE_DIR` point at `/scratch`, a 20Gi node-local `emptyDir`.
-On the PVC they would be written twice (Longhorn replicas on the one physical
-disk) and copied to TrueNAS daily, all to keep files a rebuild recreates in
-minutes. Cargo's `{workspace-path-hash}` gives every worktree its own build
+On the PVC they would use up the one-copy `proxmox-local` volume, and any
+backup, to keep files a rebuild recreates in minutes. Cargo's `{workspace-path-hash}` gives every worktree its own build
 dir, so parallel sessions don't serialise on one lock. Only final binaries land
 in each worktree's `target/`. `/scratch` is wiped on every restart, so the first
 build after one starts cold.
@@ -256,7 +255,7 @@ the paste-code flow needs a real terminal. The entrypoint notices the login
 within a minute and starts the Remote Control server; the `homelab` device then
 appears in the app.
 
-Credentials land in `~/.claude/.credentials.json` on the Longhorn PVC, so this
+Credentials land in `~/.claude/.credentials.json` on the PVC, so this
 survives restarts. Delete the PVC and you redo it.
 
 Check it:
@@ -304,10 +303,9 @@ pod so the server restarts on the fresh credentials.
   session at once. Stale per-worktree build dirs are what fill it, since a removed
   worktree leaves its `/scratch/cargo/<hash>` behind. `du -sh /scratch/*/*` and
   delete freely; nothing there is precious.
-- **The PVC is 20Gi, and Longhorn headroom is the limit.** Standard workers had
-  only 15–22Gi of Longhorn space free when it was raised from 10Gi, and every
-  GiB is stored twice on one physical disk. Check `.status.diskStatus` on the
-  Longhorn `Node`s before growing it again.
+- **The PVC is 20Gi on `proxmox-local`.** It is thin-provisioned, so only used
+  space counts against `local-lvm`; check `CSIStorageCapacity` in `proxmox-csi`
+  before growing it.
 - **Prompt injection is the real risk here.** The agent reads pod logs, Flux
   status and GitHub issues — all attacker-influenceable text reaching something
   that holds a GitHub token. Read-only RBAC caps the blast radius; the human

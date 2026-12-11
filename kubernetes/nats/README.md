@@ -138,6 +138,6 @@ pod in `tailscale`, then the printed `tailscale lock sign …` on a trusted node
 - **Route TLS trusts the CA, not a specific cert.** Any `homelab-ca` cert with
   `client auth` would be accepted on 6222 as a route. `allow-cluster-routes` is
   the control: only NATS server pods reach that port. Do not loosen it.
-- **JetStream storage is `longhorn-single`.** JetStream already replicates at
-  R3; the default class would add two Longhorn replicas on top, six writes to
-  the one physical disk.
+- **JetStream storage is `proxmox-local`.** One copy per volume, and JetStream
+  replicates at R3 across the three. A replacement pod with an empty PVC re-syncs
+  its streams from the other two; wait for full `/healthz` before the next one.

@@ -18,7 +18,7 @@ Tailscale tailnet, and the Kubernetes API itself is only reachable that way.
 | Ingress | Tailscale operator (private), Traefik (internal LAN) |
 | Certificates | cert-manager, Cloudflare DNS-01 |
 | Secrets | 1Password Connect operator |
-| Storage | Longhorn (replicated block), TrueNAS (NFS) |
+| Storage | Proxmox CSI (LVM-thin block), TrueNAS (NFS) |
 | Databases | CloudNativePG |
 | Observability | kube-prometheus-stack, Loki, Hubble |
 | CI/CD | GitHub Actions (ARC self-hosted runners) |
@@ -60,7 +60,6 @@ kubernetes/            — one directory per app, named after its Kustomization
   intel-gpu/             — Intel GPU device plugin
   kube-system/           — CoreDNS patches, Cilium metrics, Hubble UI ingress
   loki/                  — log aggregation
-  longhorn/              — replicated block storage
   mealie/                — recipe manager
   metrics-server/        — Metrics API (kubectl top, VPA)
   monitoring/            — kube-prometheus-stack (Prometheus + Grafana + Alertmanager)
@@ -70,7 +69,7 @@ kubernetes/            — one directory per app, named after its Kustomization
   plex/                  — media server
   proxmox-csi/           — Proxmox CSI driver (`proxmox-local` StorageClass)
   reloader/              — auto-restart pods on ConfigMap/Secret changes
-  storage/               — NFS + Longhorn StorageClasses
+  storage/               — NFS + proxmox-local StorageClasses
   storj/                 — Storj node ingress
   tailscale/             — Tailscale operator, ProxyClasses, exit node Connectors
   traefik/               — Traefik ingress controller + its Cilium LB IP pool
@@ -106,7 +105,6 @@ All private, over the tailnet:
 | Grafana | `grafana.tail5f17e.ts.net` |
 | Alertmanager | `alertmanager.tail5f17e.ts.net` |
 | Hubble UI | `hubble.tail5f17e.ts.net` |
-| Longhorn | `longhorn.tail5f17e.ts.net` |
 | Plex | `plex.tail5f17e.ts.net` |
 | Emby | `emby.tail5f17e.ts.net` |
 | Radarr / Sonarr | `radarr.` / `sonarr.tail5f17e.ts.net` |
