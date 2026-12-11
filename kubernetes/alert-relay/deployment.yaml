@@ -30,7 +30,7 @@ spec:
         runAsUser: 10001
       containers:
         - name: connect
-          image: redpandadata/connect:4.121.0@sha256:e5b8dd2dfe5478633c007044937c52d840d6c89fb14941b5a266cda711235b00
+          image: redpandadata/connect:4.122.0@sha256:134af692caf33585d0c5bc7abbd47692a23560caa4b543abe9992fb601c31476
           args: [run, --disable-telemetry, /etc/connect/connect.yaml]
           ports:
             - name: http
