@@ -1,10 +1,7 @@
 # One-off: adopts the existing VMs into the fresh Garage state (Terraform Cloud
 # state was never exportable). Delete this file after the first apply.
-
-import {
-  to = proxmox_download_file.talos_worker_image
-  id = "proxmox-mini-1/local:iso/talos-worker.iso"
-}
+# The ISO is not imported: Proxmox does not keep its URL, so an import plans a
+# delete-and-redownload. overwrite_unmanaged on the resource re-downloads in place.
 
 import {
   to = proxmox_virtual_environment_vm.talos-cp-0

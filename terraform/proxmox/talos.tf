@@ -58,7 +58,9 @@ resource "proxmox_download_file" "talos_worker_image" {
   node_name           = local.pve_node
   url                 = local.talos_worker_image_url
   file_name           = "talos-worker.iso"
-  overwrite_unmanaged = false
+  # true so the first OpenTofu apply could adopt the file Terraform Cloud
+  # downloaded (it could not be imported) by re-downloading over it in place.
+  overwrite_unmanaged = true
 }
 
 # --- Talos Control Plane ---
@@ -392,6 +394,11 @@ resource "proxmox_virtual_environment_vm" "talos-worker-1" {
     enabled = true
   }
 
+  lifecycle {
+    # cdrom: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom]
+  }
+
   operating_system {
     type = "l26"
   }
@@ -446,6 +453,11 @@ resource "proxmox_virtual_environment_vm" "talos-worker-2" {
     enabled = true
   }
 
+  lifecycle {
+    # cdrom: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom]
+  }
+
   operating_system {
     type = "l26"
   }
@@ -498,6 +510,11 @@ resource "proxmox_virtual_environment_vm" "talos-worker-pia-1" {
 
   agent {
     enabled = true
+  }
+
+  lifecycle {
+    # cdrom: see talos-worker-0.
+    ignore_changes = [initialization, clone, cdrom]
   }
 
   operating_system {
