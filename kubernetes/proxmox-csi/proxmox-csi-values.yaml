@@ -1,0 +1,21 @@
+existingConfigSecret: proxmox-csi-config
+existingConfigSecretKey: config.yaml
+
+# Controller placement. Only the DMZ (standard workers) may reach the Proxmox
+# API; the PIA VLAN may not.
+nodeSelector:
+  node-type: standard
+
+node:
+  # Replaces the chart default list, so its entries are repeated here.
+  tolerations:
+    - key: node-type
+      operator: Equal
+      value: pia
+      effect: NoExecute
+    - key: node.kubernetes.io/unschedulable
+      operator: Exists
+      effect: NoSchedule
+    - key: node.kubernetes.io/disk-pressure
+      operator: Exists
+      effect: NoSchedule

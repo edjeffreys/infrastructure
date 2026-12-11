@@ -68,6 +68,7 @@ kubernetes/            — one directory per app, named after its Kustomization
   paperless/             — document management
   pinchflat/             — YouTube archiver
   plex/                  — media server
+  proxmox-csi/           — Proxmox CSI driver (`proxmox-local` StorageClass)
   reloader/              — auto-restart pods on ConfigMap/Secret changes
   storage/               — NFS + Longhorn StorageClasses
   storj/                 — Storj node ingress

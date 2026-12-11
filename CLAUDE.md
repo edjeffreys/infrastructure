@@ -321,7 +321,7 @@ webhook deadlock — are in `kubernetes/homelab-ca/README.md`.
 
 ## Storage
 
-Two storage classes — pick per workload:
+Three storage classes — pick per workload:
 
 - **`nfs`** (TrueNAS, CSI driver `csi-driver-nfs`): bulk/shared data. `ReadWriteMany`, pods
   reschedule freely (no `ReadWriteOnce` lock-in). Used for large media PVCs (`*-media-nfs`,
@@ -329,6 +329,10 @@ Two storage classes — pick per workload:
 - **`longhorn`** (replicated block on worker-node local disk): app config + databases.
   Mostly `ReadWriteOnce`. Used for prometheus, grafana, alertmanager, plex-config (25Gi),
   emby-config, mealie, paperless data, and all arr-stack `-config` volumes.
+- **`proxmox-local`** (CSI driver `csi.proxmox.sinextra.dev`, `kubernetes/proxmox-csi`): each PV
+  is an LVM-thin volume on `local-lvm`, hot-plugged into the worker VM running the pod, so it
+  follows the pod between VMs. No replication, RWO only. Replacing `longhorn`; nothing is on
+  it yet. Workers carry `ignore_changes = [disk]` in Terraform, or an apply would detach PVs.
 
 **Longhorn layout/gotcha**: Longhorn data lives at `/var/lib/longhorn/` on each *worker* VM
 (standard + PIA), ~62 GiB per VM, XFS, ~5.7 GiB reserved. All worker VMs sit on the **single
