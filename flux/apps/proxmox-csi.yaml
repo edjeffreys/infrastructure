@@ -1,3 +1,13 @@
+# Here, not in kubernetes/proxmox-csi/, or root's dry-run of the HelmRelease wedges root.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: proxmox-csi
+  labels:
+    # The node plugin mounts host devices and kubelet's directory.
+    pod-security.kubernetes.io/enforce: privileged
+
+---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
