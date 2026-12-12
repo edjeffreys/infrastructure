@@ -170,6 +170,10 @@ and `backup_duration_seconds`, labelled `host` and `backup`.
 | `BackupOverdue` | no successful run for 30 hours |
 | `BackupStatusMissing` | no status at all for 26 hours: the job is not running, or the path to Prometheus is broken |
 
+The Grafana dashboard **Backups** (`backup-dashboard.yaml`, next to the alerts)
+shows the last result, time since the last success, run durations and any
+firing backup alert.
+
 Telegraf forgets the gauges when it restarts, so for up to a day afterwards
 only `BackupStatusMissing` is watching; the next run restores the rest.
 
