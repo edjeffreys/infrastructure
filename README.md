@@ -70,7 +70,6 @@ kubernetes/            — one directory per app, named after its Kustomization
   proxmox-csi/           — Proxmox CSI driver (`proxmox-local` StorageClass)
   reloader/              — auto-restart pods on ConfigMap/Secret changes
   storage/               — NFS + proxmox-local StorageClasses
-  storj/                 — Storj node ingress
   tailscale/             — Tailscale operator, ProxyClasses, exit node Connectors
   traefik/               — Traefik ingress controller + its Cilium LB IP pool
   truenas/               — TrueNAS UI ingress

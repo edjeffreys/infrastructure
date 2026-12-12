@@ -101,8 +101,6 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
-            - port: "20909"
-              protocol: TCP
     - toFQDNs:
         - matchName: homeassistant.mng.skaal.lan
       toPorts:
