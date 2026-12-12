@@ -82,7 +82,7 @@ ip rule add from 10.60.0.233 lookup 100 priority 100
 
 TrueNAS's only offsite copy, and so the cluster's too: Garage on TrueNAS holds
 the OpenTofu state and the nightly proxmox-csi volume backups. S3 replaced
-Backblaze and Storj in Dec 2026, after both became unusable. About 40 GB, under $1 a month.
+Backblaze and Storj in Dec 2026, after both became unusable. About 27 GB, under $1 a month.
 
 The backup is `ansible/roles/offsite_backup/files/offsite-backup.sh`, run
 daily at 05:00 by cron, after the 03:00 volume backup into Garage. It backs up with restic
@@ -145,7 +145,7 @@ hours to read back, and restic fails against them.
    It writes the script and a root-only env file under
    `/mnt/main0/scripts/offsite-backup/` and creates the cron job. Use the job's
    **Run Now** in the UI for the first run: the first upload takes as long as
-   40 GB takes on your uplink.
+   27 GB takes on your uplink.
 8. **Restore something.** A backup nobody has restored from is a hope, not a
    backup. In the TrueNAS shell:
    ```bash
