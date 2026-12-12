@@ -1,0 +1,43 @@
+- name: Create the scripts directory
+  ansible.builtin.file:
+    path: "{{ truenas_scripts_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install host-power-mqtt.py and mqtt-publish.py
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../scripts/{{ item }}"
+    dest: "{{ truenas_scripts_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - host-power-mqtt.py
+    - mqtt-publish.py
+
+- name: Write the MQTT password
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.pipe', 'op read \"op://Secrets/MQTT Users/truenas\"') }}\n"
+    dest: "{{ truenas_mqtt_password_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Publish power every minute
+  ansible.builtin.include_role:
+    name: truenas_cron
+  vars:
+    truenas_cron_match: '.*host-power-mqtt\.py'
+    truenas_cron_job: "{{ truenas_power_mqtt_cron_job }}"
+
+# The hand-made install, before this role. Not left in Home: Home is backed up offsite.
+- name: Remove the old copies
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /mnt/main0/Home/scripts/host-power-mqtt.py
+    - /mnt/main0/Home/scripts/mqtt-password

@@ -17,8 +17,9 @@ Single Proxmox node: `proxmox-mini-1` — 16 CPU cores, 64GB RAM.
 
 The Proxmox host's settings (CPU governor, power-to-MQTT cron, nightly PVC backup
 timer) are applied by the Ansible playbook in `ansible/`, run from a laptop, never CI.
-TrueNAS still carries hand-made settings (GPU persistence mode, its own power cron),
-as does the host's iGPU passthrough (`i915` blacklist). See `ansible/README.md`,
+TrueNAS's cron jobs (power to MQTT, the restic offsite backup to S3) come from
+`ansible/truenas.yaml`; it still carries other hand-made settings (GPU persistence
+mode, static routes), as does the host's iGPU passthrough (`i915` blacklist). See `ansible/README.md`,
 `terraform/proxmox/README.md` and `truenas/README.md`.
 
 ---

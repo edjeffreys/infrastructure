@@ -1,7 +1,14 @@
 # TrueNAS
 
-TrueNAS is a separate box, not managed by Flux or Terraform. This directory
-holds the scripts it runs and the hand-made settings it carries.
+TrueNAS is a separate box, not managed by Flux or Terraform. Its cron jobs —
+power to Home Assistant and the offsite backup — are applied by
+`ansible/truenas.yaml` (see `ansible/README.md`). Everything else this file
+describes is still a hand-made setting.
+
+The playbook writes only to `/mnt/main0/scripts` and creates cron jobs through
+the middleware (`midclt`). TrueNAS replaces the boot filesystem on every
+upgrade and regenerates `/etc` from its own database, so anything written there
+directly would quietly disappear.
 
 ## Power to Home Assistant
 
@@ -18,25 +25,15 @@ idle), the board, fans and PSU losses are not measured.
 
 ### Setup
 
-1. Add a `truenas` password field (letters and digits only) to the 1Password
-   item `MQTT Users` **before** the nats-mqtt change reaches the cluster. The
-   StatefulSet reads it through a `secretKeyRef`, so a missing field stalls the
-   rolling restart on the first pod.
-2. On TrueNAS, copy the script and a root-only password file onto a pool
-   dataset — the boot filesystem is replaced on every upgrade:
-   ```bash
-   sudo install -m 700 host-power-mqtt.py /mnt/<pool>/scripts/host-power-mqtt.py
-   ```
-   ```bash
-   sudo sh -c 'umask 077; cat > /mnt/<pool>/scripts/mqtt-password'
-   ```
-3. Run it once by hand; silence and no error is success:
-   ```bash
-   sudo python3 /mnt/<pool>/scripts/host-power-mqtt.py truenas /mnt/<pool>/scripts/mqtt-password
-   ```
-4. **System → Advanced Settings → Cron Jobs → Add**: that same command, user
-   `root`, schedule every minute, with *Hide Standard Output* and
-   *Hide Standard Error* left unticked so failures are emailed.
+The `truenas_power_mqtt` role installs the script, writes the password from
+`op://Secrets/MQTT Users/truenas`, and runs it every minute as root, with
+output mailed. It adopts a hand-made cron job running `host-power-mqtt.py`
+rather than adding a second one, and refuses to run if it finds more than one.
+
+The `truenas` password field (letters and digits only) must exist in
+`MQTT Users` **before** a nats-mqtt change that adds the user reaches the
+cluster: the StatefulSet reads it through a `secretKeyRef`, so a missing field
+stalls the rolling restart on the first pod.
 
 Sensors go `unavailable` five minutes after the last publish (`expire_after`).
 If the GPU is removed, the script stops publishing its fields, but the retained
@@ -80,3 +77,106 @@ option for it; it would be a Post Init script:
 ip route replace default via 10.60.0.1 dev <storage-iface> table 100
 ip rule add from 10.60.0.233 lookup 100 priority 100
 ```
+
+## Offsite backup: AWS S3
+
+TrueNAS's only offsite copy, and so the cluster's too: Garage on TrueNAS holds
+the OpenTofu state and the nightly proxmox-csi volume backups. S3 replaced
+Backblaze and Storj in Dec 2026, after both became unusable. About 40 GB, under $1 a month.
+
+The backup is `ansible/roles/offsite_backup/files/offsite-backup.sh`, run
+daily at 05:00 by cron, after the 03:00 volume backup into Garage. It backs up with restic
+from a recursive ZFS snapshot, so Garage's metadata is copied as it stood at
+one instant. It keeps 30 daily and 12 monthly snapshots; on Sundays it also
+prunes and reads back 10% of the data to check it.
+
+Not the TrueNAS UI: 25.04's **Cloud Backup** tasks are restic underneath but
+accept only Storj credentials, and **Cloud Sync** writes a mirror rather than
+snapshots. Restic is the point: the repository is portable, so leaving AWS
+later is an `rclone copy`, not a re-upload from scratch.
+
+### What protects what
+
+- **A leaked key can only reach the one bucket.** `s3-backup-policy.json` grants
+  nothing else, so the usual AWS horror story (servers launched on your account)
+  is off the table. It lives in an AWS account with nothing else in it.
+- **A compromised TrueNAS cannot erase the history.** The bucket is versioned,
+  and the key lacks `s3:DeleteObjectVersion` and every bucket-config action, so
+  restic's deletes leave recoverable versions for 30 days.
+- **A $5 budget alert** catches anything unexpected within a day. AWS has no
+  hard cap.
+
+The bucket's default storage class is Intelligent-Tiering, not Standard-IA,
+whose 128 KB and 30-day minimums would hit every restic lock and index file.
+**Never add an Intelligent-Tiering archive configuration**: those tiers take
+hours to read back, and restic fails against them.
+
+### Setup
+
+1. **Account.** An existing, otherwise empty account. Root has MFA and no
+   access keys, and is used only for this setup; TrueNAS gets the step 4 user.
+2. **Bucket.** S3 → Create bucket, region `eu-west-2`, Block Public Access left
+   on (the default), **Bucket Versioning: Enable**, default storage class
+   **Intelligent-Tiering**.
+3. **Lifecycle rules** from `s3-lifecycle.json`: noncurrent versions go after
+   30 days, along with stale delete markers and week-old multipart uploads. With
+   the CLI signed in by `aws login` (short-lived, so root never needs a key):
+   ```bash
+   aws s3api put-bucket-lifecycle-configuration --bucket <bucket> --lifecycle-configuration file://truenas/s3-lifecycle.json
+   ```
+4. **IAM user** `truenas-backup`, no console access, with an inline policy
+   made from `s3-backup-policy.json` (`BUCKET` replaced). Create its key so the
+   secret goes straight into the 1Password item `AWS truenas-backup`, never on
+   screen:
+   ```bash
+   read -r KEY_ID SECRET < <(aws iam create-access-key --user-name truenas-backup --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text) && op item create --category "API Credential" --title "AWS truenas-backup" --vault Secrets "username=$KEY_ID" "credential=$SECRET" >/dev/null; unset KEY_ID SECRET
+   ```
+5. **Budget** `monthly-5-usd`: $5 a month, emailing on actual spend over 85%
+   and 100% and forecast spend over 100%.
+6. **Repository password.** Add a generated field `restic password` to
+   `AWS truenas-backup`. Lose it and the backup is unreadable, so it must never
+   exist only on TrueNAS.
+7. **Install.** The datasets are `offsite_backup_datasets` in
+   `ansible/roles/offsite_backup/defaults/main.yaml`, **Garage's included**:
+   without it the volume backups never leave the house. Then, from `ansible/`:
+   ```bash
+   ansible-playbook truenas.yaml --ask-become-pass
+   ```
+   It writes the script and a root-only env file under
+   `/mnt/main0/scripts/offsite-backup/` and creates the cron job. Use the job's
+   **Run Now** in the UI for the first run: the first upload takes as long as
+   40 GB takes on your uplink.
+8. **Restore something.** A backup nobody has restored from is a hope, not a
+   backup. In the TrueNAS shell:
+   ```bash
+   sudo bash -c 'set -a; source /mnt/main0/scripts/offsite-backup/env; restic snapshots'
+   ```
+   ```bash
+   sudo bash -c 'set -a; source /mnt/main0/scripts/offsite-backup/env; restic restore latest --target /mnt/main0/restore-test --include "<a path from the snapshot>"'
+   ```
+
+### Alerts
+
+Every run, failed ones included, ends by publishing its status to
+`truenas/backup` over MQTT (`scripts/mqtt-publish.py`, as user `truenas`).
+energy-telemetry's Telegraf turns that into `backup_success`,
+`backup_last_run_timestamp_seconds`, `backup_last_success_timestamp_seconds`
+and `backup_duration_seconds`, labelled `host` and `backup`.
+`kubernetes/energy-telemetry/backup-alerts.yaml` then raises:
+
+| Alert | When |
+|---|---|
+| `BackupFailed` | the last run failed. Cron has also mailed root its error |
+| `BackupOverdue` | no successful run for 30 hours |
+| `BackupStatusMissing` | no status at all for 26 hours: the job is not running, or the path to Prometheus is broken |
+
+Telegraf forgets the gauges when it restarts, so for up to a day afterwards
+only `BackupStatusMissing` is watching; the next run restores the rest.
+
+### Recovering from deleted objects
+
+If the repository is damaged by deletes, list the old versions with
+`aws s3api list-object-versions --bucket <bucket>` and remove the delete
+markers (or copy noncurrent versions back) using credentials that are **not**
+the TrueNAS key; it lacks the permissions, by design. Root or an admin user
+does it, within the 30-day window.

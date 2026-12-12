@@ -1,0 +1,32 @@
+# Through the middleware, not /etc/cron.d, which TrueNAS regenerates from its own database.
+# Its `~` filter is anchored at the start of the command, hence the callers' leading `.*`.
+- name: "Look up the {{ truenas_cron_match }} cron job"
+  ansible.builtin.command:
+    argv: [midclt, call, cronjob.query, "{{ [['command', '~', truenas_cron_match]] | to_json }}"]
+  register: truenas_cron_found
+  changed_when: false
+  check_mode: false
+
+- name: "Refuse to guess between {{ truenas_cron_match }} cron jobs"
+  ansible.builtin.fail:
+    msg: "{{ truenas_cron_existing | length }} cron jobs match {{ truenas_cron_match }}; delete all but one in the UI."
+  when: truenas_cron_existing | length > 1
+
+# midclt cannot run in check mode, so the create and update below would only say "skipping".
+- name: "Plan for the {{ truenas_cron_match }} cron job"
+  ansible.builtin.debug:
+    msg:
+      action: "{{ truenas_cron_action }}"
+      existing: "{{ truenas_cron_existing[0] | default('none') }}"
+      desired: "{{ truenas_cron_job }}"
+  when: ansible_check_mode
+
+- name: "Create the {{ truenas_cron_match }} cron job"
+  ansible.builtin.command:
+    argv: [midclt, call, cronjob.create, "{{ truenas_cron_job | to_json }}"]
+  when: truenas_cron_action == 'create'
+
+- name: "Update the {{ truenas_cron_match }} cron job"
+  ansible.builtin.command:
+    argv: [midclt, call, cronjob.update, "{{ truenas_cron_existing[0].id }}", "{{ truenas_cron_job | to_json }}"]
+  when: truenas_cron_action == 'update'
