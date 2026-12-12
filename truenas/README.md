@@ -82,7 +82,7 @@ ip rule add from 10.60.0.233 lookup 100 priority 100
 
 TrueNAS's only offsite copy, and so the cluster's too: Garage on TrueNAS holds
 the OpenTofu state and the nightly proxmox-csi volume backups. S3 replaced
-Backblaze and Storj in Dec 2026, after both became unusable. About 40 GB, under $1 a month.
+Backblaze and Storj in Dec 2026, after both became unusable. About 27 GB, under $1 a month.
 
 The backup is `ansible/roles/offsite_backup/files/offsite-backup.sh`, run
 daily at 05:00 by cron, after the 03:00 volume backup into Garage. It backs up with restic
@@ -145,7 +145,7 @@ hours to read back, and restic fails against them.
    It writes the script and a root-only env file under
    `/mnt/main0/scripts/offsite-backup/` and creates the cron job. Use the job's
    **Run Now** in the UI for the first run: the first upload takes as long as
-   40 GB takes on your uplink.
+   27 GB takes on your uplink.
 8. **Restore something.** A backup nobody has restored from is a hope, not a
    backup. In the TrueNAS shell:
    ```bash
@@ -169,6 +169,10 @@ and `backup_duration_seconds`, labelled `host` and `backup`.
 | `BackupFailed` | the last run failed. Cron has also mailed root its error |
 | `BackupOverdue` | no successful run for 30 hours |
 | `BackupStatusMissing` | no status at all for 26 hours: the job is not running, or the path to Prometheus is broken |
+
+The Grafana dashboard **Backups** (`backup-dashboard.yaml`, next to the alerts)
+shows the last result, time since the last success, run durations and any
+firing backup alert.
 
 Telegraf forgets the gauges when it restarts, so for up to a day afterwards
 only `BackupStatusMissing` is watching; the next run restores the rest.

@@ -55,6 +55,14 @@ to `tls://nats.nats.svc:4222`. Most client libraries load their cert once, at
 connect time, so give the Deployment a Reloader annotation or it fails when
 cert-manager renews.
 
+**Widening an existing client's `subscribe` races its own rollout.** If the
+same push changes the client too (a new Telegraf subject, say), its pod can
+restart before the config reloader applies the new permission. The server logs
+`Subscription Violation` once, the client does not retry, and the subject stays
+silently unsubscribed. After both have rolled out, check the server log and
+delete the client's pod if the violation is there. Seen with energy-telemetry's
+`truenas.backup` in Dec 2026.
+
 ## Streams
 
 Streams are declared as NACK `Stream` resources (`jetstream.nats.io/v1beta2`)
