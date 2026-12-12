@@ -1,0 +1,31 @@
+- name: Create the offsite backup directory
+  ansible.builtin.file:
+    path: "{{ offsite_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the backup script
+  ansible.builtin.copy:
+    src: offsite-backup.sh
+    dest: "{{ offsite_backup_dir }}/offsite-backup.sh"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the env file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ offsite_backup_dir }}/env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Run the backup daily
+  ansible.builtin.include_role:
+    name: truenas_cron
+  vars:
+    truenas_cron_match: '.*offsite-backup\.sh'
+    truenas_cron_job: "{{ offsite_backup_cron_job }}"

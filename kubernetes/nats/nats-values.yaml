@@ -77,7 +77,7 @@ config:
             permissions:
               publish:
                 deny: [">"]
-              subscribe: ["glow.*.SENSOR.>", "homeassistant.statestream.>", "truenas.power", "proxmox.power"]
+              subscribe: ["glow.*.SENSOR.>", "homeassistant.statestream.>", "truenas.power", "proxmox.power", "truenas.backup"]
           # Replays ENERGY, keeps its own HEATING stream, and publishes HA discovery on the hub;
           # the nats-mqtt leaf carries homeassistant.> to HA.
           - user: "CN=heating-curve.heating-curve"

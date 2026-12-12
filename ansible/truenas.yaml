@@ -1,0 +1,6 @@
+- name: TrueNAS settings
+  hosts: nas
+  become: true
+  roles:
+    - truenas_power_mqtt
+    - offsite_backup

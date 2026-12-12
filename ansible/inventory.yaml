@@ -6,3 +6,13 @@ proxmox:
   vars:
     # 1Password vault holding "Proxmox PVC backup".
     op_host_vault: Secrets
+nas:
+  hosts:
+    truenas:
+      ansible_host: truenas.tail5f17e.ts.net
+      ansible_user: edj
+  vars:
+    op_host_vault: Secrets
+    # On a pool dataset: TrueNAS replaces the boot filesystem, /etc and /usr included, on every upgrade.
+    truenas_scripts_dir: /mnt/main0/scripts
+    truenas_mqtt_password_file: /mnt/main0/scripts/mqtt-password

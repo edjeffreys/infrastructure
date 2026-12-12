@@ -1,0 +1,5 @@
+truenas_cron_existing: "{{ truenas_cron_found.stdout | from_json }}"
+truenas_cron_action: >-
+  {{ 'create' if truenas_cron_existing | length == 0
+     else 'update' if (truenas_cron_existing[0] | dict2items | selectattr('key', 'in', truenas_cron_job.keys()) | items2dict) != truenas_cron_job
+     else 'none' }}

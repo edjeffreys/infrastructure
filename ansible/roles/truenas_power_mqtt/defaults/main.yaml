@@ -1,0 +1,9 @@
+truenas_power_mqtt_script: "{{ truenas_scripts_dir }}/host-power-mqtt.py"
+truenas_power_mqtt_cron_job:
+  user: root
+  command: "/usr/bin/python3 {{ truenas_power_mqtt_script }} truenas {{ truenas_mqtt_password_file }}"
+  description: Power to Home Assistant over MQTT (managed by ansible/)
+  schedule: {minute: "*", hour: "*", dom: "*", month: "*", dow: "*"}
+  enabled: true
+  stdout: false
+  stderr: false

@@ -1,0 +1,36 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backups
+  namespace: energy-telemetry
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: backups
+      rules:
+        - alert: BackupFailed
+          expr: backup_success == 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "The {{ $labels.backup }} backup on {{ $labels.host }} failed."
+            description: "Cron mailed root the error. The previous good copy is still in S3 — see truenas/README.md, Offsite backup."
+
+        - alert: BackupOverdue
+          expr: time() - backup_last_success_timestamp_seconds > 30 * 3600
+          labels:
+            severity: warning
+          annotations:
+            summary: "No successful {{ $labels.backup }} backup on {{ $labels.host }} for {{ $value | humanizeDuration }}."
+            description: "It runs daily at 05:00. Check the TrueNAS cron job and its mail — see truenas/README.md, Offsite backup."
+
+        # Telegraf forgets the gauge when it restarts, so give the next daily run time to report.
+        - alert: BackupStatusMissing
+          expr: absent(backup_last_run_timestamp_seconds{host="truenas", backup="offsite"})
+          for: 26h
+          labels:
+            severity: warning
+          annotations:
+            summary: "No status from the TrueNAS offsite backup for 26 hours."
+            description: "BackupFailed and BackupOverdue cannot fire. Either the job is not running at all, or its status is not reaching Prometheus (mqtt-publish.py, nats-mqtt, energy-telemetry's Telegraf)."
