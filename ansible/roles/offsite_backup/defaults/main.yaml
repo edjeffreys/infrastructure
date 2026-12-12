@@ -7,9 +7,6 @@ offsite_backup_datasets:
   - main0/garage
   # Garage's config; its data and metadata are main0/garage.
   - main0/ix-apps/app_mounts/garage
-  - main0/ownCloud
-  - main0/Nomad
-  - main0/ProxmoxHost
 # After the 03:00 PVC backup into Garage has finished.
 offsite_backup_schedule:
   minute: "0"
