@@ -62,7 +62,8 @@ restic backup --quiet --host "$HOST" --tag offsite "${paths[@]}" || failed=1
 
 prune=
 [[ $(date +%u) == 7 ]] && prune=--prune
-restic forget --quiet --host "$HOST" --tag offsite \
+# Not the default host,paths: changing DATASETS would strand the old snapshots in a group kept forever.
+restic forget --quiet --host "$HOST" --tag offsite --group-by host,tags \
 	--keep-daily 30 --keep-monthly 12 ${prune:+"$prune"} >/dev/null || failed=1
 
 if [[ $(date +%u) == 7 ]] && ! out=$(restic check --read-data-subset=10% 2>&1); then
