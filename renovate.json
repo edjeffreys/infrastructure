@@ -109,6 +109,17 @@
       "versioningTemplate": "docker"
     },
     {
+      "description": "Paperless image pinned in paperless-values.yaml. The gabe565 chart is abandoned at 2.14.7, and the kubernetes manager cannot read Helm values.",
+      "fileMatch": [
+        "^kubernetes/paperless/paperless-values\\.yaml$"
+      ],
+      "matchStrings": [
+        "repository:\\s*(?<depName>ghcr\\.io/paperless-ngx/paperless-ngx)\\s+(?:#[^\\n]*\\s+)?tag:\\s*(?<currentValue>[^\\s]+)"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
       "description": "ghostunnel sidecar pinned inside nats-mqtt-values.yaml, which the kubernetes manager cannot read: Helm values have no apiVersion/kind. Matches the version only, so the -distroless suffix is kept.",
       "fileMatch": ["^kubernetes/nats-mqtt/nats-mqtt-values\\.yaml$"],
       "matchStrings": [
