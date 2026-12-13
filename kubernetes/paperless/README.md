@@ -3,7 +3,7 @@
 ## Scanning from the Brother (MFC-L3740CDW)
 
 The printer saves scans over SMB straight into Paperless's consume folder, and
-Paperless polls the folder every 10s (`PAPERLESS_CONSUMER_POLLING`). Paperless
+Paperless polls the folder every 10s (`PAPERLESS_CONSUMER_POLLING_INTERVAL`). Paperless
 needs polling here: the files are written by another host, so inotify never
 sees them.
 
@@ -68,6 +68,22 @@ The printer does not create folders, so make them first, writable by the SMB
 ## Upgrading
 
 The gabe565 chart is abandoned (last release `0.24.1`, app 2.14.7), so the image
-is pinned in `paperless-values.yaml` under `image.tag`. **v3 can only be reached
-from 2.20.15**: deploy that, wait for the migrations to finish, then move to v3.
-See upstream's `docs/migration-v3.md`.
+is pinned in `paperless-values.yaml` under `image.tag`, and a `regexManagers`
+entry in `renovate.json` keeps it current. Read the upstream release notes
+before merging a major bump: v3 renamed consumer settings and required passing
+through exactly 2.20.15.
+
+## AI suggestions
+
+v3's built-in AI suggests title, tags, correspondent and type, through
+OpenRouter (`openai-like` backend) to `anthropic/claude-opus-5.5`.
+
+- **Key:** `PAPERLESS_AI_LLM_API_KEY` on the `paperless` 1Password item, reaching the
+  pod via `paperless-secret`. After editing the item, restart the 1Password operator.
+- **Egress:** `allow-openrouter-egress` allows only `openrouter.ai:443`.
+- **`tool_choice: auto`:** Paperless forces its tool call, and Opus 5.5 / Sonnet 5.5
+  reject forced tool use with a 400. If suggestions fail after a model change, check
+  this first.
+- **No embeddings:** suggestions work without them; document chat needs them.
+- Document text is sent to OpenRouter and Anthropic. That is the trade-off chosen
+  over a local model.

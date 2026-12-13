@@ -1,16 +1,23 @@
 image:
   repository: ghcr.io/paperless-ngx/paperless-ngx
-  # Chart is abandoned at 2.14.7. v3 requires stepping through exactly 2.20.15.
-  tag: 2.20.15
+  # Chart is abandoned at 2.14.7; Renovate tracks this via a customManager.
+  tag: 3.6.0
 
 env:
   PAPERLESS_URL: https://paperless.tail5f17e.ts.net
   PAPERLESS_TIME_ZONE: Europe/London
   PAPERLESS_OCR_LANGUAGE: eng
   PAPERLESS_REDIS: redis://redis:6379
-  PAPERLESS_CONSUMER_POLLING: "10"
+  PAPERLESS_CONSUMER_POLLING_INTERVAL: "10"
   PAPERLESS_CONSUMER_RECURSIVE: "true"
   PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "true"
+  PAPERLESS_CONSUMER_DELETE_DUPLICATES: "true"
+  PAPERLESS_AI_ENABLED: "true"
+  PAPERLESS_AI_LLM_BACKEND: openai-like
+  PAPERLESS_AI_LLM_ENDPOINT: https://openrouter.ai/api/v1
+  PAPERLESS_AI_LLM_MODEL: anthropic/claude-opus-5.5
+  # Paperless forces the tool call (tool_choice=required), which Opus 5.5 rejects with a 400.
+  PAPERLESS_AI_LLM_EXTRA_PARAMS: '{"tool_choice": "auto"}'
 
 envFrom:
   - secretRef:
