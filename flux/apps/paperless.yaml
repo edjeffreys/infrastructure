@@ -60,6 +60,11 @@ spec:
         kind: HelmRepository
         name: gabe565
         namespace: flux-system
+  # Without retries one timed-out upgrade is terminal: the release stays Stalled
+  # even after its cause (here, a missing NFS export) is fixed by hand.
+  upgrade:
+    remediation:
+      retries: 3
   valuesFrom:
     - kind: ConfigMap
       name: paperless-values
