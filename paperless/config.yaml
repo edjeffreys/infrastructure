@@ -12,6 +12,10 @@ tags:
   - {name: Finance, matching_algorithm: auto}
   - {name: Utilities, matching_algorithm: auto}
   - {name: Work, matching_algorithm: auto}
+  # paperless-gpt's queue, done and failed markers: the names must match its env in kubernetes/paperless/paperless-gpt/.
+  - {name: Vision OCR, matching_algorithm: none}
+  - {name: Vision OCR Done, matching_algorithm: none}
+  - {name: Vision OCR Failed, matching_algorithm: none}
 
 document_types:
   - {name: Bill, matching_algorithm: auto}
@@ -26,12 +30,23 @@ document_types:
   - {name: Medical record, matching_algorithm: auto}
 
 workflows:
-  - name: AI metadata on new documents
+  # New document -> Vision OCR (paperless-gpt) -> Vision OCR Done -> AI metadata. See README.md.
+  - name: Queue new documents for vision OCR
     order: 0
     enabled: true
     triggers:
       - type: document_added
         sources: [consume_folder, api_upload, mail_fetch, web_ui]
+    actions:
+      - type: assignment
+        assign_tags: [Vision OCR]
+
+  - name: AI metadata on new documents
+    order: 1
+    enabled: true
+    triggers:
+      - type: document_updated
+        filter_has_tags: [Vision OCR Done]
       - type: manual
     actions:
       # Two actions, so two LLM calls per document: create_missing is per action.
@@ -43,3 +58,6 @@ workflows:
         ai_suggestion_fields: [tags, document_type]
         ai_create_missing: false
         ai_overwrite_existing: false
+      # Without this, every later edit to the document would re-run the AI over it.
+      - type: removal
+        remove_tags: [Vision OCR Done]

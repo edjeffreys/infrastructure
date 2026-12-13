@@ -88,3 +88,23 @@ OpenRouter (`openai-like` backend) to `anthropic/claude-opus-5.5`.
 - **No embeddings:** suggestions work without them; document chat needs them.
 - Document text is sent to OpenRouter and Anthropic. That is the trade-off chosen
   over a local model.
+
+## Vision OCR (paperless-gpt)
+
+Tesseract cannot read handwriting. `paperless-gpt/` runs
+[paperless-gpt](https://github.com/icereed/paperless-gpt), which renders each
+page to an image and transcribes it with `anthropic/claude-sonnet-5.5` through
+OpenRouter (`OPENROUTER_ENFORCE_ZDR`, zero data retention). It replaces only the
+document's **content**; the original file and archive PDF are untouched, and the
+previous text is in the document's history.
+
+- **Trigger:** the `Vision OCR` tag, added to every new document by a workflow
+  in `paperless/config.yaml`, which also chains the AI metadata step after it.
+- **Credentials:** the OpenRouter key from the `paperless` item, and the
+  `Paperless API token` item for the API, both via `OnePasswordItem`.
+- **Its own metadata generation is unused** (`LLM_*` are set only because it
+  refuses to start without them); titles and tags stay with Paperless's AI.
+- **No web UI is exposed.** Add a Tailscale ingress if the OCR playground or
+  its undo history is ever wanted.
+- **Cost:** roughly 1-2p a page.
+

@@ -11,6 +11,9 @@ resources:
   - network-policy.yaml
   - paperless-consume-pv.yaml
   - paperless-data-pvc.yaml
+  - paperless-gpt/deployment.yaml
+  - paperless-gpt/paperless-api-token-secret.yaml
+  - paperless-gpt/pvc.yaml
   - paperless-secret.yaml
   - redis.yaml
   - tailscale-ingress.yaml

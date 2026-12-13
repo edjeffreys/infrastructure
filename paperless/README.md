@@ -33,9 +33,28 @@ Renaming something in `config.yaml` creates a new object; rename it in the UI fi
 
 ## The AI workflow
 
-`AI metadata on new documents` runs on **Document Added** (AI suggestions need
-the OCR'd text, so Consumption Started is refused). It has two
-`apply_ai_suggestions` actions, because `ai_create_missing` is per action:
+Two workflows, chained by tags, so the AI reads paperless-gpt's vision OCR
+rather than Tesseract's:
+
+1. **Queue new documents for vision OCR** (Document Added) tags the document
+   `Vision OCR`. paperless-gpt (`kubernetes/paperless/paperless-gpt/`) polls for
+   that tag, replaces the content with Claude Sonnet 5.5's transcription, then
+   swaps the tag for `Vision OCR Done`.
+2. **AI metadata on new documents** (Document Updated, with `Vision OCR Done`)
+   applies the suggestions below, then removes `Vision OCR Done` so later edits
+   don't re-run it. It also has a **Manual** trigger, which the bulk
+   `run_workflow` API requires.
+
+If OCR fails, paperless-gpt tags the document `Vision OCR Failed` and step 2
+never runs. Run the workflow by hand on it, or re-add `Vision OCR` to retry.
+
+Tesseract's text is not a fallback signal: on the Gift Aid form it read the
+handwritten "£100" as "£ {00" with 91% confidence, so there is no threshold
+that would pick out handwriting. Every document goes through vision OCR;
+pages that are already digital text are skipped (`OCR_SKIP_DIGITAL_PAGES`).
+
+The metadata workflow has two `apply_ai_suggestions` actions, because
+`ai_create_missing` is per action:
 
 | Action | Fields | Creates missing? | Overwrites? |
 |---|---|---|---|
@@ -44,12 +63,14 @@ the OCR'd text, so Consumption Started is refused). It has two
 
 - **Overwrite is needed for the title:** Paperless always sets it to the filename
   at consumption, so "fill only if empty" would never apply it.
+- **Candidates come from similar documents only**, not the full list, so a
+  near-empty library gets few tags. It improves as documents are tagged.
 - **Tags and types are a closed list.** Left to create them, the model invents a
   new tag per document ("Mazda CX-5", "Commission"). It may only choose from
   `config.yaml`. Scan-folder tags are added on top by the consumer.
 - **Two actions mean two LLM calls per document**, a few pence each on
   `anthropic/claude-opus-5.5` via OpenRouter.
 
-New documents also get `inbox` (an inbox tag), so whatever the AI decided can be
+New documents also get `Inbox` (an inbox tag), so whatever the AI decided can be
 reviewed and corrected. Corrections train the built-in classifier, which is
 what `matching_algorithm: auto` uses.
