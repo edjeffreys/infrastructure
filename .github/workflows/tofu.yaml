@@ -37,7 +37,7 @@ jobs:
     outputs:
       tofu: ${{ steps.filter.outputs.tofu }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: filter
@@ -75,8 +75,8 @@ jobs:
       TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
       PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: opentofu/setup-opentofu@v2.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false
@@ -87,7 +87,7 @@ jobs:
           set -o pipefail
           tofu plan -input=false -lock=false -no-color -out=tfplan 2>&1 | tee plan.txt
           tofu show -json tfplan > plan.json
-      - uses: actions/github-script@v9.0.0
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         if: always()
         with:
           script: |
@@ -111,8 +111,8 @@ jobs:
       # can take out etcd quorum.
       TF_CLI_ARGS_apply: -parallelism=1
     steps:
-      - uses: actions/checkout@v7
-      - uses: opentofu/setup-opentofu@v2.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: ${{ env.TOFU_VERSION }}
           tofu_wrapper: false

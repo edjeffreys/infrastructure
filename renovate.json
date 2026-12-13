@@ -56,6 +56,15 @@
       "datasourceTemplate": "pypi"
     },
     {
+      "description": "zizmor version pinned in the workflow linter.",
+      "fileMatch": ["^\\.github/workflows/zizmor\\.yaml$"],
+      "matchStrings": [
+        "ZIZMOR_VERSION:\\s*\"(?<currentValue>[\\d.]+)\""
+      ],
+      "depNameTemplate": "zizmor",
+      "datasourceTemplate": "pypi"
+    },
+    {
       "fileMatch": ["^talos/talconfig\\.yaml$"],
       "matchStrings": [
         "talosVersion:\\s*(?<currentValue>v[\\d.]+)"
@@ -174,6 +183,11 @@
       "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest"],
       "automerge": true,
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Actions stay pinned to a commit SHA with the version as a trailing comment, and Renovate bumps both together. A tag can be rewritten upstream (tj-actions/changed-files, March 2025); a SHA cannot. This is helpers:pinGitHubActionDigests spelled out, so a new unpinned `uses:` gets a pin PR too. Not affected by the digest rule below: a new release is a major/minor/patch update, not a digest one.",
+      "matchDepTypes": ["action"],
+      "pinDigests": true
     },
     {
       "description": "A 0.x minor is a breaking release under semver.",

@@ -32,13 +32,15 @@ jobs:
       image: moby/buildkit:v0.35.1
     steps:
       - name: Build and push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
 
           # buildctl forwards this to the daemon over the build session, so the
           # token never reaches buildkitd's cache. DOCKER_CONFIG: HOME may be unset.
           export DOCKER_CONFIG=/tmp/.docker
-          AUTH=$(printf '%s:%s' "${{ github.actor }}" "${{ secrets.GITHUB_TOKEN }}" | base64 | tr -d '\n')
+          AUTH=$(printf '%s:%s' "${GITHUB_ACTOR}" "${GHCR_TOKEN}" | base64 | tr -d '\n')
           mkdir -p "${DOCKER_CONFIG}"
           cat <<EOF > "${DOCKER_CONFIG}/config.json"
           {"auths":{"ghcr.io":{"auth":"${AUTH}"}}}
