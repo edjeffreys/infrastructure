@@ -1,8 +1,5 @@
 name: zizmor
 
-# Every runner this repo uses is inside the home network, so a workflow
-# weakness here is a foothold on the LAN, not just on a GitHub VM.
-
 on:
   pull_request:
     paths:
