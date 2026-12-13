@@ -13,6 +13,11 @@ Brother (IoT VLAN) --SMB 445--> truenas.storage.skaal.lan  /mnt/main0/paperless-
 paperless pod --NFS---------------------+   (PV paperless-consume-nfs)
 ```
 
+**One folder, two shares.** TrueNAS needs both an **SMB share** (for the
+printer) and an **NFS export** (for the paperless pod) on the same path. The
+SMB share alone leaves the pod stuck in `ContainerCreating` with
+`mount.nfs: ... No such file or directory`.
+
 The consume folder is a static PV on its own dataset (`paperless-consume-pv.yaml`).
 Before this it was a dynamic `nfs` PVC at `/mnt/main0/k3s/pvc-<uuid>`, and an SMB
 share can't sensibly point at a path that changes whenever the PVC is recreated.
@@ -48,3 +53,21 @@ it to the whole VLAN.
   firmware is SMB1-only.
 
 Then assign the profile to a Scan-to-Network shortcut on the touchscreen.
+
+## Scan profiles → tags
+
+`PAPERLESS_CONSUMER_RECURSIVE` + `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` mean a
+file in `consume/bills/` is consumed with the tag `bills` (created if missing).
+Each subfolder gets its own Brother Scan-to-Network profile with path
+`paperless-consume\<folder>`, and its own touchscreen shortcut. The root of
+the share stays as the untagged default.
+
+The printer does not create folders, so make them first, writable by the SMB
+`scanner` user.
+
+## Upgrading
+
+The gabe565 chart is abandoned (last release `0.24.1`, app 2.14.7), so the image
+is pinned in `paperless-values.yaml` under `image.tag`. **v3 can only be reached
+from 2.20.15**: deploy that, wait for the migrations to finish, then move to v3.
+See upstream's `docs/migration-v3.md`.

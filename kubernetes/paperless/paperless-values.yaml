@@ -1,9 +1,16 @@
+image:
+  repository: ghcr.io/paperless-ngx/paperless-ngx
+  # Chart is abandoned at 2.14.7. v3 requires stepping through exactly 2.20.15.
+  tag: 2.20.15
+
 env:
   PAPERLESS_URL: https://paperless.tail5f17e.ts.net
   PAPERLESS_TIME_ZONE: Europe/London
   PAPERLESS_OCR_LANGUAGE: eng
   PAPERLESS_REDIS: redis://redis:6379
   PAPERLESS_CONSUMER_POLLING: "10"
+  PAPERLESS_CONSUMER_RECURSIVE: "true"
+  PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "true"
 
 envFrom:
   - secretRef:
