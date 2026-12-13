@@ -1,0 +1,45 @@
+tags:
+  - name: Inbox
+    is_inbox_tag: true
+    matching_algorithm: none
+  - {name: Bills, matching_algorithm: auto}
+  - {name: Receipts, matching_algorithm: auto}
+  - {name: Medical, matching_algorithm: auto}
+  - {name: Tax, matching_algorithm: auto}
+  - {name: House, matching_algorithm: auto}
+  - {name: Car, matching_algorithm: auto}
+  - {name: Insurance, matching_algorithm: auto}
+  - {name: Finance, matching_algorithm: auto}
+  - {name: Utilities, matching_algorithm: auto}
+  - {name: Work, matching_algorithm: auto}
+
+document_types:
+  - {name: Bill, matching_algorithm: auto}
+  - {name: Receipt, matching_algorithm: auto}
+  - {name: Statement, matching_algorithm: auto}
+  - {name: Letter, matching_algorithm: auto}
+  - {name: Policy, matching_algorithm: auto}
+  - {name: Certificate, matching_algorithm: auto}
+  - {name: Contract, matching_algorithm: auto}
+  - {name: Payslip, matching_algorithm: auto}
+  - {name: Form, matching_algorithm: auto}
+  - {name: Medical record, matching_algorithm: auto}
+
+workflows:
+  - name: AI metadata on new documents
+    order: 0
+    enabled: true
+    triggers:
+      - type: document_added
+        sources: [consume_folder, api_upload, mail_fetch, web_ui]
+      - type: manual
+    actions:
+      # Two actions, so two LLM calls per document: create_missing is per action.
+      - type: apply_ai_suggestions
+        ai_suggestion_fields: [title, correspondent, created]
+        ai_create_missing: true
+        ai_overwrite_existing: true
+      - type: apply_ai_suggestions
+        ai_suggestion_fields: [tags, document_type]
+        ai_create_missing: false
+        ai_overwrite_existing: false
