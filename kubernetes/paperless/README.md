@@ -57,7 +57,8 @@ Then assign the profile to a Scan-to-Network shortcut on the touchscreen.
 ## Scan profiles → tags
 
 `PAPERLESS_CONSUMER_RECURSIVE` + `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` mean a
-file in `consume/bills/` is consumed with the tag `bills` (created if missing).
+file in `consume/bills/` is consumed with the tag `Bills`. The folder name
+matches an existing tag case-insensitively; a tag is only created if none matches.
 Each subfolder gets its own Brother Scan-to-Network profile with path
 `paperless-consume\<folder>`, and its own touchscreen shortcut. The root of
 the share stays as the untagged default.
