@@ -36,7 +36,7 @@ jobs:
       manifests: ${{ steps.filter.outputs.manifests }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The diff base is on the base branch, outside the PR ref's shallow
           # history.
@@ -70,7 +70,7 @@ jobs:
       YAMLLINT_VERSION: "1.38.0"
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ghcr.io/actions/actions-runner is a minimal dotnet/runtime-deps image —
       # no python3, no sudo, no apt rights. uv is a static binary that brings
@@ -80,7 +80,7 @@ jobs:
       # major tags up to v7, so `@v10` does not resolve and the job dies at
       # "Prepare all required actions" with "unable to find version v10".
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: yamllint
         # No --strict: .yamllint extends `relaxed`, so cosmetic findings are
@@ -115,7 +115,7 @@ jobs:
       FLUX_VERSION: "v2.10.0"
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read Kubernetes version from talconfig.yaml
         id: versions

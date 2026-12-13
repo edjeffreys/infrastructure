@@ -1,0 +1,38 @@
+name: zizmor
+
+# Every runner this repo uses is inside the home network, so a workflow
+# weakness here is a foothold on the LAN, not just on a GitHub VM.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/**
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: arc-runners
+    env:
+      ZIZMOR_VERSION: "1.33.1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: zizmor
+        env:
+          # Enables the online audits: impostor commits behind a pinned SHA,
+          # and actions with published advisories.
+          GH_TOKEN: ${{ github.token }}
+        run: uvx "zizmor@${ZIZMOR_VERSION}" --format github --min-severity medium .github/workflows
