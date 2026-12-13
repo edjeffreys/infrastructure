@@ -52,5 +52,17 @@ spec:
     matchLabels:
       app: buildkitd
   egress:
-    - toEntities:
-        - world
+    # Same carve-out as arc-runners' allow-world-egress; keep the two in step.
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+        - cidr: ::/0
+          except:
+            - 2a0e:cb01:ca::/48
+            - fc00::/7
+            - fe80::/10
