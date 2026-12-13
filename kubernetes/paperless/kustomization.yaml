@@ -9,6 +9,7 @@ namespace: paperless
 resources:
   - namespace.yaml
   - network-policy.yaml
+  - paperless-consume-pv.yaml
   - paperless-data-pvc.yaml
   - paperless-secret.yaml
   - redis.yaml

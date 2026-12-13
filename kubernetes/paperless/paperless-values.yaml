@@ -23,9 +23,7 @@ persistence:
     size: 20Gi
   consume:
     enabled: true
-    storageClass: nfs
-    accessMode: ReadWriteMany
-    size: 2Gi
+    existingClaim: paperless-consume
   export:
     enabled: true
     storageClass: nfs

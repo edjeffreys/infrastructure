@@ -64,6 +64,7 @@ Network → Global Configuration → Static Routes:
 |---|---|---|
 | `10.11.0.0/24` | `10.60.0.1` | DMZ workers |
 | `10.200.0.0/24` | `10.60.0.1` | PIA workers (added 2026-11; until then a Management → PIA allow-all hid the asymmetry, and removing it broke PIA NFS) |
+| `10.100.0.0/24` | `10.60.0.1` | IoT: the Brother scanner's SMB share for Paperless (`kubernetes/paperless/README.md`) |
 
 A new VLAN that mounts NFS or SMB from 10.60.0.233 needs its own row. Check
 with `ip route get <client-ip>` in the TrueNAS shell: it should say
