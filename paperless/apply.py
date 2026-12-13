@@ -90,7 +90,19 @@ def normalise_simple(item: dict) -> dict:
     return out
 
 
-def normalise_workflow(wf: dict) -> dict:
+TAG_FIELDS = ("filter_has_tags", "filter_has_all_tags", "filter_has_not_tags", "assign_tags", "remove_tags")
+
+
+def resolve_tags(obj: dict, tag_ids: dict[str, int]) -> dict:
+    out = dict(obj)
+    for field in TAG_FIELDS:
+        if field in out:
+            # A tag created in this same run is unknown on a dry run; show its name instead.
+            out[field] = sorted(tag_ids.get(n.casefold(), f"<new:{n}>") for n in out[field])
+    return out
+
+
+def normalise_workflow(wf: dict, tag_ids: dict[str, int]) -> dict:
     out = {k: v for k, v in wf.items() if k not in ("triggers", "actions")}
     out["triggers"] = []
     for t in wf.get("triggers", []):
@@ -100,12 +112,12 @@ def normalise_workflow(wf: dict) -> dict:
             t["sources"] = sorted(SOURCES[s] for s in t["sources"])
         if "matching_algorithm" in t:
             t["matching_algorithm"] = MATCHING[t["matching_algorithm"]]
-        out["triggers"].append(t)
+        out["triggers"].append(resolve_tags(t, tag_ids))
     out["actions"] = []
     for a in wf.get("actions", []):
         a = dict(a)
         a["type"] = ACTION_TYPES[a["type"]]
-        out["actions"].append(a)
+        out["actions"].append(resolve_tags(a, tag_ids))
     return out
 
 
@@ -185,7 +197,9 @@ def main() -> None:
     pending = 0
     for key, endpoint in SIMPLE_KINDS:
         pending += sync(client, endpoint, [normalise_simple(i) for i in config.get(key, [])], args.apply)
-    pending += sync(client, "workflows", [normalise_workflow(w) for w in config.get("workflows", [])], args.apply)
+    tag_ids = {t["name"].casefold(): t["id"] for t in client.list("tags")}
+    workflows = [normalise_workflow(w, tag_ids) for w in config.get("workflows", [])]
+    pending += sync(client, "workflows", workflows, args.apply)
 
     verb = "applied" if args.apply else "pending (dry run; --apply to write)"
     print(f"{pending} change(s) {verb}")
