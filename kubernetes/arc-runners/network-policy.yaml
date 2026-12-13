@@ -31,8 +31,8 @@ spec:
   egress:
     - toEntities:
         - kube-apiserver
-    # The internet but not the LAN: `world` includes Proxmox, TrueNAS, UniFi and
-    # the tailnet. Cluster pods and nodes have identities, so CIDRs never match them.
+    # `world` includes private ranges; this keeps to the public internet.
+    # Cluster pods and nodes have identities, so CIDRs never match them.
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
