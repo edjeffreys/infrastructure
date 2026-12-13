@@ -18,7 +18,7 @@ combination GitHub's own documentation recommends against. A workflow triggered
 by `pull_request` checks out the fork's head and runs code from it —
 `validate-manifests.yaml` executes `scripts/check-flux-refs.py` from the PR
 branch — so a stranger being able to start a run means a stranger executing code
-inside the cluster, on a pod that has `world` egress, kube-apiserver access, and
+inside the cluster, on a pod that has internet egress (but no LAN), kube-apiserver access, and
 create-on-pods via `containerMode: kubernetes` (a `hostPath` job pod from there
 reaches the node, and the rest of the cluster follows).
 

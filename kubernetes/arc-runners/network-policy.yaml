@@ -30,8 +30,22 @@ spec:
   endpointSelector: {}
   egress:
     - toEntities:
-        - world
         - kube-apiserver
+    # The internet but not the LAN: `world` includes Proxmox, TrueNAS, UniFi and
+    # the tailnet. Cluster pods and nodes have identities, so CIDRs never match them.
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+        - cidr: ::/0
+          except:
+            - 2a0e:cb01:ca::/48
+            - fc00::/7
+            - fe80::/10
 
 ---
 # `world` above does not cover an in-cluster endpoint. Without this the build
