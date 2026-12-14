@@ -1,33 +1,36 @@
+# Tags and types use matching none, not auto: the classifier, trained on a handful of
+# documents, tagged every Octopus statement "Car, Insurance" / Policy at consumption,
+# and the AI step (overwrite off) kept them. The AI picks tags and types. See README.md.
 tags:
   - name: Inbox
     is_inbox_tag: true
     matching_algorithm: none
-  - {name: Bills, matching_algorithm: auto}
-  - {name: Receipts, matching_algorithm: auto}
-  - {name: Medical, matching_algorithm: auto}
-  - {name: Tax, matching_algorithm: auto}
-  - {name: House, matching_algorithm: auto}
-  - {name: Car, matching_algorithm: auto}
-  - {name: Insurance, matching_algorithm: auto}
-  - {name: Finance, matching_algorithm: auto}
-  - {name: Utilities, matching_algorithm: auto}
-  - {name: Work, matching_algorithm: auto}
+  - {name: Bills, matching_algorithm: none}
+  - {name: Receipts, matching_algorithm: none}
+  - {name: Medical, matching_algorithm: none}
+  - {name: Tax, matching_algorithm: none}
+  - {name: House, matching_algorithm: none}
+  - {name: Car, matching_algorithm: none}
+  - {name: Insurance, matching_algorithm: none}
+  - {name: Finance, matching_algorithm: none}
+  - {name: Utilities, matching_algorithm: none}
+  - {name: Work, matching_algorithm: none}
   # paperless-gpt's queue, done and failed markers: the names must match its env in kubernetes/paperless/paperless-gpt/.
   - {name: Vision OCR, matching_algorithm: none}
   - {name: Vision OCR Done, matching_algorithm: none}
   - {name: Vision OCR Failed, matching_algorithm: none}
 
 document_types:
-  - {name: Bill, matching_algorithm: auto}
-  - {name: Receipt, matching_algorithm: auto}
-  - {name: Statement, matching_algorithm: auto}
-  - {name: Letter, matching_algorithm: auto}
-  - {name: Policy, matching_algorithm: auto}
-  - {name: Certificate, matching_algorithm: auto}
-  - {name: Contract, matching_algorithm: auto}
-  - {name: Payslip, matching_algorithm: auto}
-  - {name: Form, matching_algorithm: auto}
-  - {name: Medical record, matching_algorithm: auto}
+  - {name: Bill, matching_algorithm: none}
+  - {name: Receipt, matching_algorithm: none}
+  - {name: Statement, matching_algorithm: none}
+  - {name: Letter, matching_algorithm: none}
+  - {name: Policy, matching_algorithm: none}
+  - {name: Certificate, matching_algorithm: none}
+  - {name: Contract, matching_algorithm: none}
+  - {name: Payslip, matching_algorithm: none}
+  - {name: Form, matching_algorithm: none}
+  - {name: Medical record, matching_algorithm: none}
 
 workflows:
   # New document -> Vision OCR (paperless-gpt) -> Vision OCR Done -> AI metadata. See README.md.

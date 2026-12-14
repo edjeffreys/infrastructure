@@ -72,5 +72,17 @@ The metadata workflow has two `apply_ai_suggestions` actions, because
   `anthropic/claude-opus-5.5` via OpenRouter.
 
 New documents also get `Inbox` (an inbox tag), so whatever the AI decided can be
-reviewed and corrected. Corrections train the built-in classifier, which is
-what `matching_algorithm: auto` uses.
+reviewed and corrected.
+
+**Tags and types use `matching_algorithm: none`, not `auto`.** The built-in
+classifier runs at consumption, before the AI. Trained on a handful of
+documents, it tagged every Octopus energy statement `Car, Insurance` and typed
+it `Policy`. Action 2 doesn't overwrite, so the AI never replaced them. Leave
+classification to the AI until the library is big enough for the classifier
+to be worth turning back on.
+
+**Search index panics starve the AI of candidates.** If the log shows
+`More Like This scoring panicked (likely stale tantivy segment stats ...)`,
+similar-document lookup returns nothing, and the AI gets no existing tags or
+types to choose from. Rebuild the index:
+`kubectl -n paperless exec deploy/paperless-paperless-ngx -- document_index reindex`.
