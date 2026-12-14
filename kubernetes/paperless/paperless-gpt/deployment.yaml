@@ -62,6 +62,9 @@ spec:
             # The default (5) replaces the whole document's text with only the first 5 pages'.
             - name: OCR_LIMIT_PAGES
               value: "0"
+            # The default (600) is ~140MB of RGBA per A4 page, encoded concurrently: multi-page PDFs hit the 1Gi limit.
+            - name: IMAGE_MAX_RENDER_DPI
+              value: "200"
             - name: OCR_SKIP_DIGITAL_PAGES
               value: "true"
             - name: AUTO_OCR_TAG
