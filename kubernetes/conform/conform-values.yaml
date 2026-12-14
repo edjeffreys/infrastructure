@@ -39,10 +39,9 @@ profiles:
           - vaapi
           - -hwaccel_device
           - conform
-        # Offering p010le is what keeps a 10-bit source 10-bit: with nv12 alone
-        # the upload negotiates the depth down, and codec, duration and size all
-        # still come out right. hwupload uploads what the GPU could not decode.
-        filter: "format=nv12|p010le|vaapi,hwupload"
+        # 10-bit even from an 8-bit source: an 8-bit encode bands on gradients.
+        # scale_vaapi lifts GPU-decoded nv12; software frames arrive as p010le.
+        filter: "format=p010le|vaapi,hwupload,scale_vaapi=format=p010"
         options:
           # No preset: vaapi has no such option and rejects it. compression_level
           # is the equivalent, 1 being the slowest and best the driver offers.
