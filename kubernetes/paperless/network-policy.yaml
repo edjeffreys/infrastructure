@@ -46,6 +46,24 @@ spec:
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
+  name: allow-gmail-imap-egress
+  namespace: paperless
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: paperless-ngx
+  egress:
+    - toFQDNs:
+        - matchName: imap.gmail.com
+      toPorts:
+        - ports:
+            - port: "993"
+              protocol: TCP
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
   name: allow-intra-namespace
   namespace: paperless
 spec:

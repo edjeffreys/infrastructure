@@ -66,6 +66,27 @@ the share stays as the untagged default.
 The printer does not create folders, so make them first, writable by the SMB
 `scanner` user.
 
+## Email import (Gmail)
+
+Paperless's mail fetcher polls Gmail over IMAP and consumes PDF attachments.
+`allow-gmail-imap-egress` opens `imap.gmail.com:993`; nothing else is needed in
+the cluster. The account and rules are stored in Paperless's database, not
+here, so set them up in the UI (Settings → Mail):
+
+- **Address:** mail sent to `<you>+paperless@<domain>` gets the Gmail label
+  `Paperless` from a filter. Supplier emails can be labelled by sender too.
+- **Account:** IMAP server `imap.gmail.com`, port 993, SSL, with a Google **app
+  password**. This needs 2-Step Verification on the account. In the Workspace
+  admin console, IMAP must be allowed under Apps → Gmail → End User Access.
+  The app password gives access to the whole mailbox. Revoke it at
+  myaccount.google.com → App passwords.
+- **Rule:** folder `Paperless`. Attachments only, filename filter `*.pdf`.
+  After import, move to `Paperless/Done`. Gmail IMAP treats the move as a label
+  change, so the email stays in All Mail.
+
+Suppliers that email a portal link instead of a PDF can't be imported this way.
+Paperless can't log in to fetch the file.
+
 ## Upgrading
 
 The gabe565 chart is abandoned (last release `0.24.1`, app 2.14.7), so the image
