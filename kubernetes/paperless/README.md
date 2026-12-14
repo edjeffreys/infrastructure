@@ -107,4 +107,9 @@ previous text is in the document's history.
 - **No web UI is exposed.** Add a Tailscale ingress if the OCR playground or
   its undo history is ever wanted.
 - **Cost:** roughly 1-2p a page.
+- **Render DPI is capped at 200** (`IMAGE_MAX_RENDER_DPI`). At the default 600
+  an A4 page is ~140MB of RGBA, every page of a document is encoded
+  concurrently, and a multi-page PDF overran the 1Gi limit, OOMKilled on start
+  and retried the same document on every restart. The API downscales larger
+  images anyway, so the extra resolution bought nothing.
 
