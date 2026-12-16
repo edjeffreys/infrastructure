@@ -28,8 +28,9 @@ const (
 	lookback = 6 * time.Hour
 	// Lets statestream messages for the hour arrive before it is evaluated.
 	grace = 30 * time.Second
-	// Fitted from the overnight hours of 2026-11-14 to 16: 57 h on measured supply.
-	timeConstant = 60 * time.Hour
+	// 0: only non-solar hours are kept, so the trend is mostly the nightly fall
+	// and a heading biases every hour cold. 88 h if turned on (fitted on commanded flow).
+	timeConstant = 0
 )
 
 type config struct {
@@ -59,10 +60,14 @@ func main() {
 	flag.StringVar(&c.samplesStream, "samples-stream", "HEATING", "stream holding hourly samples")
 	flag.DurationVar(&c.backfill, "backfill", 7*24*time.Hour, "hours to compute from history on first start")
 	flag.StringVar(&c.listen, "listen", ":8080", "health endpoint")
-	flag.DurationVar(&c.fit.HalfLife, "half-life", 7*24*time.Hour, "sample weight half-life")
+	flag.DurationVar(&c.fit.HalfLife, "half-life", 14*24*time.Hour, "sample weight half-life, 0 for none")
 	flag.Float64Var(&c.fit.BinWidth, "bin-width", 2, "outdoor temperature bin width, °C")
 	flag.Float64Var(&c.fit.MinN, "min-samples", 24, "weighted samples needed before recommending")
-	flag.DurationVar(&c.timeConstant, "time-constant", timeConstant, "house thermal time constant, for where the indoor trend is heading")
+	flag.Float64Var(&c.fit.ColdBelow, "cold-below", 5, "outdoor temperature the slope needs hours below, °C")
+	flag.Float64Var(&c.fit.MinCold, "min-cold", 12, "hours below -cold-below needed to recommend a slope")
+	flag.Float64Var(&c.fit.MinBinN, "min-bin", 3, "hours a bin needs before the recommendation must cover it")
+	flag.Float64Var(&c.fit.Tolerance, "tolerance", 0.5, "how far short of a bin's required flow the recommendation may fall, °C")
+	flag.DurationVar(&c.timeConstant, "time-constant", timeConstant, "house thermal time constant, for where the indoor trend is heading; 0 uses indoor as is")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -360,7 +365,7 @@ func (e *engine) publishState() {
 	if !ok {
 		setpoint, _ = e.hist.get(entSetpoint).numberAt(now)
 	}
-	r := fit(e.samples, now, slope, e.cfg.fit)
+	r := fit(e.samples, now, slope, shift, e.cfg.fit)
 	var last *sample
 	if n := len(e.samples); n > 0 {
 		last = &e.samples[n-1]

@@ -87,21 +87,23 @@ func steadyHouse(indoor, outdoor float64) history {
 	return h
 }
 
+const testTau = 60 * time.Hour
+
 func ftoa(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
-func TestEvaluateSteadyAtSetpointNeedsWhatItGot(t *testing.T) {
-	s := steadyHouse(19, 0).evaluate(t0, timeConstant)
-	if !s.Valid || s.RequiredFlow != 45 || s.Trend != 0 {
+func TestEvaluateSteadyAtSetpointNeedsWhatItWasAsked(t *testing.T) {
+	s := steadyHouse(19, 0).evaluate(t0, testTau)
+	if !s.Valid || s.RequiredFlow != s.CurveFlow || s.Supply != 45 || s.Trend != 0 {
 		t.Fatalf("got %+v", s)
 	}
 }
 
 func TestEvaluateColdHouseNeedsMore(t *testing.T) {
-	s := steadyHouse(18, 0).evaluate(t0, timeConstant)
-	if !s.Valid || s.RequiredFlow <= s.Supply {
+	s := steadyHouse(18, 0).evaluate(t0, testTau)
+	if !s.Valid || s.RequiredFlow <= s.CurveFlow {
 		t.Fatalf("got %+v", s)
 	}
-	mwt := 45.0 - 5
+	mwt := curveFlow(1.6, -6, 0, 19) - 5
 	want := 19 + (mwt-18)*math.Pow(19.0/18.0, 1/1.3) + 5
 	if math.Abs(s.RequiredFlow-round(want, 1)) > 1e-9 {
 		t.Fatalf("got %v, want %v", s.RequiredFlow, round(want, 1))
@@ -120,12 +122,12 @@ func TestEvaluateReasons(t *testing.T) {
 		{"mild", func(h history) { h.get(entOutdoor).add(at(-120), "13") }, "too mild: boiler at minimum output"},
 		{"setpoint", func(h history) { h.get(entSetpoint).add(at(-120), "20") }, "setpoint changed recently"},
 		{"shift", func(h history) { h.get(entShift).add(at(-170), "-5") }, "curve changed recently"},
-		{"no demand", func(h history) { h.get(entShift).add(at(-24*60+1), "-30"); h.get(entSupply).add(at(-24*60+1), "25") }, "no heat demand"},
+		{"no demand", func(h history) { h.get(entShift).add(at(-24*60+1), "-30") }, "no heat demand"},
 	}
 	for _, c := range cases {
 		h := steadyHouse(19, 0)
 		c.mutate(h)
-		if s := h.evaluate(t0, timeConstant); s.Reason != c.want {
+		if s := h.evaluate(t0, testTau); s.Reason != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, s.Reason, c.want)
 		}
 	}
@@ -154,35 +156,30 @@ func TestSubject(t *testing.T) {
 func TestEvaluateFallingHouseNeedsMore(t *testing.T) {
 	h := steadyHouse(19.1, 0)
 	h.get(entHouse).add(at(-60), "19")
-	s := h.evaluate(t0, timeConstant)
+	s := h.evaluate(t0, testTau)
 	if !s.Valid || math.Abs(s.Trend+0.05) > 1e-9 || math.Abs(s.Heading-16) > 1e-9 {
 		t.Fatalf("got %+v", s)
 	}
-	want := 19 + (40-19)*math.Pow(19.0/16.0, 1/1.3) + 5
+	want := 19 + (curveFlow(1.6, -6, 0, 19)-5-19)*math.Pow(19.0/16.0, 1/1.3) + 5
 	if math.Abs(s.RequiredFlow-round(want, 1)) > 1e-9 {
 		t.Fatalf("got %v, want %v", s.RequiredFlow, round(want, 1))
 	}
 }
 
-func TestEvaluateSkipsHotWater(t *testing.T) {
-	for name, minute := range map[string]int{"this hour": -20, "trend window": -150} {
-		h := steadyHouse(19, 0)
-		h.get(entDHWGas).add(at(minute), "1.3")
-		if s := h.evaluate(t0, timeConstant); s.Reason != "hot water" {
-			t.Errorf("%s: got %q", name, s.Reason)
-		}
-	}
+func TestEvaluateKeepsHotWater(t *testing.T) {
 	h := steadyHouse(19, 0)
-	h.get(entDHWGas).add(at(-200), "1.3")
-	if s := h.evaluate(t0, timeConstant); !s.Valid {
-		t.Errorf("reheat before the trend window: got %+v", s)
+	h.get(entDHWGas).add(at(-20), "1.3")
+	h.get(entSupply).add(at(-20), "70")
+	s := h.evaluate(t0, testTau)
+	if !s.Valid || s.DHWGas != 0.3 || s.RequiredFlow != s.CurveFlow {
+		t.Fatalf("got %+v", s)
 	}
 }
 
-func TestEvaluateNeedsSupply(t *testing.T) {
+func TestEvaluateWithoutSupply(t *testing.T) {
 	h := steadyHouse(19, 0)
 	h.get(entSupply).add(at(-59), "unavailable")
-	if s := h.evaluate(t0, timeConstant); s.Reason != "missing data" {
+	if s := h.evaluate(t0, testTau); !s.Valid || s.Supply != 0 {
 		t.Fatalf("got %+v", s)
 	}
 }
@@ -190,7 +187,7 @@ func TestEvaluateNeedsSupply(t *testing.T) {
 func TestEvaluateSkipsFastChange(t *testing.T) {
 	h := steadyHouse(19.5, 0)
 	h.get(entHouse).add(at(-60), "19")
-	if s := h.evaluate(t0, timeConstant); s.Reason != "indoor changing fast" {
+	if s := h.evaluate(t0, testTau); s.Reason != "indoor changing fast" {
 		t.Fatalf("got %+v", s)
 	}
 }

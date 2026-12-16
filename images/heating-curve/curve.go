@@ -19,17 +19,31 @@ func curveFlow(slope, shift, outdoor, setpoint float64) float64 {
 }
 
 type fitConfig struct {
+	// The boiler's response to a command is part of the fit, and it drifts (it
+	// delivered 2.7 °C less from 2026-12-01), so old hours must fade.
 	HalfLife time.Duration
 	BinWidth float64
 	MinN     float64
+	// ColdBelow and MinCold gate the slope: without enough cold hours it is
+	// extrapolated from mild weather, so only the shift is recommended.
+	ColdBelow float64
+	MinCold   float64
+	MinBinN   float64
+	Tolerance float64
 }
 
 type bin struct {
 	OutdoorFrom float64 `json:"outdoor_from"`
 	OutdoorTo   float64 `json:"outdoor_to"`
 	N           float64 `json:"n"`
-	// Mean of required minus commanded flow: positive means the curve ran cold.
+	// Mean of required flow minus the current curve's, not the curve set at the
+	// time: hours from an older curve would otherwise mislead. Positive: runs cold.
 	Shortfall float64 `json:"shortfall"`
+	// Mean of measured supply minus commanded flow: negative means the boiler
+	// delivered less than the curve asked for, which no curve change fixes.
+	SupplyGap *float64 `json:"supply_gap"`
+	gapN      float64
+	gapSum    float64
 }
 
 type recommendation struct {
@@ -43,26 +57,34 @@ type recommendation struct {
 	Bins       []bin    `json:"bins"`
 }
 
-// fit weights each sample by age, then divides by the square root of its
-// outdoor bin's total weight. Mild hours vastly outnumber cold ones; without
-// that the cold end of the curve is extrapolated from mild weather.
-func fit(samples []sample, now time.Time, currentSlope float64, cfg fitConfig) recommendation {
-	type pt struct{ x, y, w, tout, short float64 }
+type pt struct{ x, y, w, tout, short, gap, gapW float64 }
+
+// fit searches the settings the boiler accepts for the best curve that leaves
+// no populated bin short; a free fit trades one bin's shortfall for another's excess.
+func fit(samples []sample, now time.Time, currentSlope, currentShift float64, cfg fitConfig) recommendation {
 	binOf := func(tout float64) float64 { return math.Floor(tout/cfg.BinWidth) * cfg.BinWidth }
 
 	var pts []pt
 	binW := map[float64]float64{}
+	var cold float64
 	for _, s := range samples {
 		if !s.Valid {
 			continue
 		}
-		age := now.Sub(s.Hour)
-		if age < 0 {
-			age = 0
+		w := 1.0
+		if cfg.HalfLife > 0 {
+			age := max(now.Sub(s.Hour), 0)
+			w = math.Exp2(-age.Hours() / cfg.HalfLife.Hours())
 		}
-		w := math.Exp2(-age.Hours() / cfg.HalfLife.Hours())
-		pts = append(pts, pt{s.X, s.Y, w, s.Outdoor, s.RequiredFlow - s.CurveFlow})
+		p := pt{x: s.X, y: s.Y, w: w, tout: s.Outdoor, short: s.RequiredFlow - curveFlow(currentSlope, currentShift, s.Outdoor, s.Setpoint)}
+		if s.Supply > 0 {
+			p.gap, p.gapW = s.Supply-s.CurveFlow, w
+		}
+		pts = append(pts, p)
 		binW[binOf(s.Outdoor)] += w
+		if s.Outdoor < cfg.ColdBelow {
+			cold += w
+		}
 	}
 
 	r := recommendation{Bins: []bin{}}
@@ -90,6 +112,8 @@ func fit(samples []sample, now time.Time, currentSlope float64, cfg fitConfig) r
 		}
 		b.N += p.w
 		b.Shortfall += p.w * p.short
+		b.gapSum += p.gapW * p.gap
+		b.gapN += p.gapW
 	}
 	keys := make([]float64, 0, len(bins))
 	for k := range bins {
@@ -98,7 +122,11 @@ func fit(samples []sample, now time.Time, currentSlope float64, cfg fitConfig) r
 	sort.Float64s(keys)
 	for _, k := range keys {
 		if b := bins[k]; b.N >= 0.05 {
-			r.Bins = append(r.Bins, bin{b.OutdoorFrom, b.OutdoorTo, round(b.N, 1), round(b.Shortfall/b.N, 1)})
+			out := bin{OutdoorFrom: b.OutdoorFrom, OutdoorTo: b.OutdoorTo, N: round(b.N, 1), Shortfall: round(b.Shortfall/b.N, 1)}
+			if b.gapN > 0 {
+				out.SupplyGap = ptr(round(b.gapSum/b.gapN, 1))
+			}
+			r.Bins = append(r.Bins, out)
 		}
 	}
 	if !math.IsInf(lo, 0) {
@@ -110,36 +138,64 @@ func fit(samples []sample, now time.Time, currentSlope float64, cfg fitConfig) r
 		return r
 	}
 
-	var sw, sx, sy, sxx, sxy float64
+	// Divided by the root of the bin weight so mild hours don't swamp cold ones.
+	raw := make([]float64, len(pts))
+	var sw, sx, sxx float64
 	for i := range pts {
+		raw[i] = pts[i].w
 		pts[i].w /= math.Sqrt(binW[binOf(pts[i].tout)])
 		p := pts[i]
 		sw += p.w
 		sx += p.w * p.x
-		sy += p.w * p.y
 		sxx += p.w * p.x * p.x
-		sxy += p.w * p.x * p.y
 	}
 	mx := sx / sw
 	varX := sxx/sw - mx*mx
 
-	slope := currentSlope
+	slopes := []float64{round(clamp(currentSlope, 0.2, 3.5), 1)}
+	switch {
 	// Same spread threshold as the HA advisor: below it the slope is noise.
-	if varX < 4 {
+	case varX < 4:
 		r.Status = "shift only (needs a wider outdoor range for slope)"
-	} else {
+	case cold < cfg.MinCold:
+		r.Status = "shift only (needs " + itoa(cfg.MinCold) + " hours below " + itoa(cfg.ColdBelow) + " °C for slope, has " + itoa(cold) + ")"
+	default:
 		r.Status = "slope and shift"
-		slope = round(clamp((sxy/sw-mx*sy/sw)/varX, 0.2, 3.5), 1)
+		slopes = slopes[:0]
+		for i := 2; i <= 35; i++ {
+			slopes = append(slopes, float64(i)/10)
+		}
 	}
-	shift := int(math.Round(clamp(sy/sw-slope*mx, -13, 40)))
-	r.Slope, r.Shift = &slope, &shift
 
-	var ss float64
-	for _, p := range pts {
-		e := p.y - (slope*p.x + float64(shift))
-		ss += p.w * e * e
+	type cand struct {
+		slope       float64
+		shift       int
+		sse, excess float64
 	}
-	r.ResidualSD = ptr(round(math.Sqrt(ss/sw), 2))
+	best := cand{sse: math.Inf(1), excess: math.Inf(1)}
+	for _, slope := range slopes {
+		for shift := -13; shift <= 40; shift++ {
+			var sse float64
+			binE := map[float64]float64{}
+			for i, p := range pts {
+				e := p.y - (slope*p.x + float64(shift))
+				sse += p.w * e * e
+				binE[binOf(p.tout)] += raw[i] * e
+			}
+			var excess float64
+			for k, e := range binE {
+				if binW[k] >= cfg.MinBinN {
+					excess = math.Max(excess, e/binW[k]-cfg.Tolerance)
+				}
+			}
+			c := cand{slope, shift, sse, excess}
+			if c.excess < best.excess-1e-9 || (math.Abs(c.excess-best.excess) <= 1e-9 && c.sse < best.sse) {
+				best = c
+			}
+		}
+	}
+	r.Slope, r.Shift = &best.slope, &best.shift
+	r.ResidualSD = ptr(round(math.Sqrt(best.sse/sw), 2))
 	return r
 }
 
