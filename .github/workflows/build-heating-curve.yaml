@@ -30,7 +30,7 @@ jobs:
   test:
     runs-on: arc-runners
     container:
-      image: golang:1.27.4
+      image: golang:1.27.5
     defaults:
       run:
         working-directory: images/heating-curve
