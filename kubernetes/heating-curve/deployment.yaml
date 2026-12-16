@@ -27,6 +27,7 @@ spec:
       containers:
         - name: heating-curve
           image: ghcr.io/edjeffreys/heating-curve:latest
+          args: ["-backfill=840h"]
           ports:
             - name: health
               containerPort: 8080
