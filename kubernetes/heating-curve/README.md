@@ -139,12 +139,12 @@ sits under the HA advisor's card so the two can be compared.
 
 ## First start
 
-With an empty `HEATING`, it computes the last 7 days (`-backfill`) from
-`ENERGY`. Hours from before the statestream inputs above existed are stored as
-`missing data`. Delete the stream's messages to recompute from scratch, after
+With an empty `HEATING`, it computes the last 35 days (`-backfill`, set in
+`deployment.yaml`; the binary's default is 7) from `ENERGY`. Hours from
+before the statestream inputs above existed are stored as `missing data`. Delete the stream's messages to recompute from scratch, after
 changing the sample logic for example; anything older than `ENERGY`'s
-retention is lost for good. Raise `-backfill` in `deployment.yaml` for that
-restart, or 7 days rarely holds the 12 cold hours a slope needs:
+retention is lost for good. 7 days rarely holds the 12 cold hours a slope
+needs, which is why the deployment asks for 35:
 
 ```bash
 kubectl -n nats exec -it deploy/nats-box -- nats stream purge HEATING
