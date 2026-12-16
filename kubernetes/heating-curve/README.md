@@ -15,89 +15,95 @@ HA ◀── MQTT discovery sensors ◀── nats-mqtt ◀─leaf── homeass
 ## What it does
 
 Every hour, on the hour, it takes the last hour of state from the `ENERGY`
-stream and works out the flow temperature that would have held the setpoint.
-It uses the measured supply temperature, where the house was heading, and a
-radiator exponent of 1.3. It skips hours with solar gain in the last 4 h,
-outdoor above 12 °C, heating off, a setpoint or curve change in the last 3 h,
-hot-water use in the last 3 h, indoor moving faster than 0.1 °C/h, or too
-little heat demand to measure.
+stream and works out the curve flow that would have held the setpoint. It
+uses the flow the curve asked for, the indoor temperature, and a radiator
+exponent of 1.3. It skips hours with solar gain in the last 4 h, outdoor
+above 12 °C, heating off, a setpoint or curve change in the last 3 h, indoor
+moving faster than 0.1 °C/h, or too little heat demand to measure.
 
-### Heading, not indoor
+### Commanded flow, not measured supply
 
-Each hour used to be read as steady state: whatever indoor temperature the
-flow produced was taken to be what that flow holds. A house is never steady.
-On the night of 2026-11-16 it fell from 19.6 to 18.9 °C while still above
-the 19 °C setpoint, and every one of those hours was logged as the curve
-running *hot*. It was coasting down on the afternoon's sun.
+The thing being chosen is a curve setting, so each hour is read end to end:
+the flow the curve asked for, and the indoor temperature that came of it.
+Whatever the boiler does in between is part of what the fit learns. It does
+not deliver the curve: on mild days its minimum output runs about 2 °C over,
+on cold ones it runs 3 to 4 °C under, and hot-water reheats take the burner
+away from the radiators. All of that will keep happening under any setting,
+so a curve fitted to the measured supply is fitted to the wrong thing. Hot
+water hours are kept for the same reason.
 
-So each sample now takes the indoor trend over the last 3 h (the first and
-last hour means, 2 h apart) and works out where the house was heading:
-`heading = indoor + τ × trend`, with τ the house's thermal time constant
-(`-time-constant`, default 60 h). Radiator output is set by the actual indoor
-temperature, but it balances the loss at the heading, so
+Measured supply was used until 2026-12, and it drove the recommendations
+astray: it explains a cold house without saying what to set. It is still
+recorded, as `supply`, for the per-bin delivery gap.
 
-```
-mwt_req = setpoint + (mwt − indoor) × ((setpoint − outdoor) / (heading − outdoor))^(1/1.3)
-```
+That gap is also why the fit decays (`-half-life`, default 14 days). The
+boiler's response to a command drifts. From 2026-12-01, with the same curve,
+weather and commanded flow, it delivered 2.7 °C less than in late November,
+and the house fell from 19.3 to 18.6 °C. Nothing in this repo changed.
+14 days follows that within a fortnight and still keeps enough cold hours to
+fit a slope; at 7 days the cold nights were gone by mid-December.
 
-τ was fitted from the overnight hours of 2026-11-14 to 16, regressing the
-hourly indoor change on radiator output and loss: 57 h on the measured
-supply, 88 h on the commanded flow. A single time constant extrapolates fast
-changes badly, because the air moves faster than the fabric, so hours moving
-more than 0.1 °C/h are skipped as `indoor changing fast`. At 60 h that is
-already a heading 6 °C away. The recommendation is sensitive to τ at the
-cold end, so revisit it once there are a few cold nights with a steady curve.
+### Heading: off by default
 
-### Measured supply, not commanded flow
+`-time-constant` (τ) extrapolates the indoor trend: `heading = indoor + τ ×
+trend`, and the hour is read as holding `heading` rather than `indoor`. It
+was added because a house coasting down from a sunny afternoon read as the
+curve running hot, and it was on at 60 h until 2026-12. It is now 0, so
+`heading` is `indoor`.
 
-The boiler does not deliver the curve. On mild nights it doesn't go below
-about 35 °C even when the curve asks for 29 °C, and on the 0 °C night of
-2026-11-14 it held about 40 °C when the curve asked for 44.7 °C. The radiators
-respond to what they get, so the calculation uses the hourly mean of
-`sensor.boiler_supply_temperature`. The recommendation is still a curve, so it
-assumes the boiler delivers what it is asked for. If it keeps falling short
-at the cold end, that is a boiler limit (maximum flow or output), not
-something the curve can fix.
-
-That sensor is the boiler's common supply, which a cylinder reheat spikes, and
-a reheat also starves the radiators while it runs. Any rise in
-`sensor.boiler_dhw_gas_consumption_today` within the 3 h trend window
-therefore skips the hour as `hot water`.
+It biases every recommendation cold. Solar hours are skipped, so the kept
+hours are mostly the nightly fall and rarely the daytime recovery, and the
+trend averages below zero even while the daily mean holds steady. On the
+data to 2026-12-16 the fitted slope was 1.7 at τ 0, 2.1 at 60 h and 2.3 at
+88 h, when the house held 18.7 °C at 2 to 4 °C on 1.7. τ was 57 h on
+measured supply and 88 h on commanded flow, fitted over the nights of
+2026-11-14 to 16. Hours moving more than 0.1 °C/h are still skipped as
+`indoor changing fast`.
 
 ### The fit
 
 Every hour is stored on `heating.curve.sample` in `HEATING`, the skipped ones
-too, with the reason. The recommendation is a weighted least-squares fit of
-the Viessmann curve to the valid hours. Besides the above, it differs from the
-HA advisor in three ways:
+too, with the reason. The recommendation is the slope (0.1 steps) and integer
+shift, the settings the boiler accepts, with the smallest weighted squared
+error over the valid hours, subject to leaving no outdoor bin with at least
+3 hours (`-min-bin`) more than 0.5 °C (`-tolerance`) short. A free fit trades
+one bin's shortfall against another's excess, and a house left cold at one
+temperature is worse than one a little warm at another. Besides that and the
+decay above:
 
 - **Weighting by outdoor temperature.** Each sample's weight is divided by the
   square root of its 2 °C bin's total. Mild hours outnumber cold ones by an
   order of magnitude. Without this, the cold end of the curve is extrapolated
-  from mild weather. The HA advisor did that on 2026-11-14: it recommended
-  1.4 / -4, which fell 1.7 °C short of what a 0 °C night needed.
-- **Time decay instead of a sample count.** The half-life is 7 days
-  (`-half-life`), short enough to follow a curve being dialled in. The HA
-  advisor's 0.995 per valid sample forgets cold hours after about 200 valid
-  hours, however long ago those were.
-- **The raw shortfall by bin.** `bins` gives the mean of required minus
-  commanded flow per 2 °C band. It shows whether the curve in use runs hot or
-  cold at each outdoor temperature, independent of the fit.
+  from mild weather.
+- **A slope only with cold hours.** Below 12 weighted hours (`-min-cold`)
+  under 5 °C (`-cold-below`) the slope stays as set and only the shift is
+  fitted.
+- **The raw picture by bin.** `bins` gives, per 2 °C band, the mean required
+  flow minus the **current** curve's (`shortfall`), and the mean measured
+  supply minus what the curve asked (`supply_gap`). Shortfall is against the
+  current curve, not the one in force at the time, which reads wrongly once
+  the curve has changed. A negative `supply_gap` is the boiler giving less
+  than asked: useful for spotting a change in the boiler, not for the fit.
 
 Status is `collecting (n/24 hours)` until 24 weighted hours, then `shift only`
-while the outdoor spread is too narrow to fit a slope, then `slope and shift`.
+while the outdoor spread is too narrow or there are too few cold hours to fit
+a slope (it says which), then `slope and shift`.
+
+Samples are computed once and stored, so a change to the sample logic needs
+`HEATING` purged and recomputed (see [First start](#first-start)). Hours
+stored before 2026-11-22 came from an older formula still.
 
 ## Inputs
 
 All from `homeassistant/packages/statestream.yaml`. A missing one makes every
-hour `missing data`, except DHW gas:
+hour `missing data`, except supply and DHW gas, which are only recorded:
 
 | Entity | Used for |
 |---|---|
 | `sensor.house_temperature` | indoor, 1 h time-weighted mean, and the 3 h trend |
 | `sensor.boiler_outside_temperature` | outdoor, 1 h mean |
-| `sensor.boiler_supply_temperature` | flow the radiators got, 1 h mean |
-| `sensor.boiler_dhw_gas_consumption_today` | the 3 h hot-water filter; recorded per hour as `dhw_gas` |
+| `sensor.boiler_supply_temperature` | flow the radiators got, 1 h mean, for `supply_gap` |
+| `sensor.boiler_dhw_gas_consumption_today` | recorded per hour as `dhw_gas` |
 | `sensor.heating_active_setpoint` | setpoint, and the 3 h change filter |
 | `number.boiler_heating_curve_slope`, `…_shift` | commanded curve, and the 3 h change filter |
 | `climate.boiler_heating` | must be `auto` |
@@ -137,7 +143,8 @@ With an empty `HEATING`, it computes the last 7 days (`-backfill`) from
 `ENERGY`. Hours from before the statestream inputs above existed are stored as
 `missing data`. Delete the stream's messages to recompute from scratch, after
 changing the sample logic for example; anything older than `ENERGY`'s
-retention is lost for good:
+retention is lost for good. Raise `-backfill` in `deployment.yaml` for that
+restart, or 7 days rarely holds the 12 cold hours a slope needs:
 
 ```bash
 kubectl -n nats exec -it deploy/nats-box -- nats stream purge HEATING

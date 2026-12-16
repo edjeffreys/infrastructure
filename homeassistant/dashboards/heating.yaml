@@ -233,12 +233,12 @@ views:
         | {{ r.outdoor | int }} °C | {{ r.current }} °C | {{ (r.recommended ~ ' °C') if r.recommended is not none else '—' }} |
         {% endfor %}
 
-        How the current curve did, by outside temperature (positive: it ran cold):
+        By outside temperature. *Short by*: what the current curve would leave missing (positive: it runs cold). *Boiler gave*: measured supply minus what was asked (if this shifts, the boiler changed, not the house):
 
-        | Outside | Hours | Short by |
-        |:--|--:|--:|
+        | Outside | Hours | Short by | Boiler gave |
+        |:--|--:|--:|--:|
         {% for b in state_attr(s, 'bins') or [] -%}
-        | {{ b.outdoor_from | int }} to {{ b.outdoor_to | int }} °C | {{ b.n }} | {{ b.shortfall }} °C |
+        | {{ b.outdoor_from | int }} to {{ b.outdoor_to | int }} °C | {{ b.n }} | {{ b.shortfall }} °C | {{ b.supply_gap }} °C |
         {% endfor %}
         {% endif %}
       grid_options:
