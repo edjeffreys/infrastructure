@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -219,15 +220,29 @@ func (g *google) ack(ctx context.Context, sub string, msgs []pulled) error {
 }
 
 func (g *google) checkCannotSend(ctx context.Context) error {
-	err := call(ctx, g.gmail, http.MethodPost, gmailAPI+"/messages/send", map[string]string{}, nil)
+	return sendRefusal(call(ctx, g.gmail, http.MethodPost, gmailAPI+"/messages/send", map[string]string{}, nil))
+}
+
+// A disabled Gmail API also answers 403, so only a scope refusal proves the token cannot send.
+func sendRefusal(err error) error {
+	var e *apiError
 	switch {
-	case isStatus(err, http.StatusForbidden):
+	case errors.As(err, &e) && e.Status == http.StatusForbidden && scopeRefusal(e.Body):
 		return nil
 	case err == nil:
 		return errors.New("the Gmail token can send mail: an empty send was accepted")
 	case !errors.As(err, new(*apiError)):
 		return fmt.Errorf("getting a Gmail token: %w", err)
 	default:
-		return fmt.Errorf("the Gmail token may be able to send mail; an empty send got %w, not 403. Check the delegation allowlist", err)
+		return fmt.Errorf("could not prove the Gmail token cannot send: an empty send got %w, not a scope refusal. Check the delegation allowlist and that the Gmail API is enabled", err)
 	}
+}
+
+func scopeRefusal(body string) bool {
+	for _, s := range []string{"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions", "insufficient authentication scopes"} {
+		if strings.Contains(body, s) {
+			return true
+		}
+	}
+	return false
 }

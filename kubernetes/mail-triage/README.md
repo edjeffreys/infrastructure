@@ -49,8 +49,8 @@ key can read and relabel mail but never send it. Never add `gmail.modify`,
 `gmail.send`, `gmail.compose` or `https://mail.google.com/` to that entry.
 
 As a tripwire, the service makes an empty `messages.send` call at startup,
-which cannot send anything. It refuses to run unless Google answers 403. If it
-exits with "the Gmail token may be able to send mail", the allowlist is wrong.
+which cannot send anything. It refuses to run unless Google refuses it for missing scope; a plain 403 is not enough, because a disabled Gmail API answers 403 too. If it
+exits with "could not prove the Gmail token cannot send", check the allowlist and that the Gmail API is enabled.
 
 `gmail.modify.restricted` is barely documented; the `messages.modify`
 reference names it only for delegated service accounts. If Google ever rejects

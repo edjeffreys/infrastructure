@@ -230,3 +230,17 @@ func TestParseMessage(t *testing.T) {
 		t.Errorf("got %+v", e)
 	}
 }
+
+func TestSendRefusal(t *testing.T) {
+	scope := &apiError{Status: 403, Body: `{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED"}}`}
+	disabled := &apiError{Status: 403, Body: `{"error":{"code":403,"message":"Gmail API has not been used in project 1 before or it is disabled."}}`}
+	accepted := &apiError{Status: 400, Body: `{"error":{"code":400,"message":"Recipient address required"}}`}
+	if err := sendRefusal(scope); err != nil {
+		t.Errorf("scope refusal rejected: %v", err)
+	}
+	for name, err := range map[string]error{"api disabled": disabled, "send allowed": accepted, "accepted": nil, "token failure": errors.New("oauth2: unauthorized_client")} {
+		if sendRefusal(err) == nil {
+			t.Errorf("%s: treated as proof the token cannot send", name)
+		}
+	}
+}
