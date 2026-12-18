@@ -1,7 +1,7 @@
 FROM debian:trixie-slim AS build
 
 # renovate: datasource=github-releases depName=OpenPrinting/cups extractVersion=^v(?<version>.+)$
-ARG CUPS_VERSION=2.4.20
+ARG CUPS_VERSION=2.4.21
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
