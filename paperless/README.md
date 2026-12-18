@@ -26,7 +26,8 @@ that item is injected into the pod as an environment variable.
 
 `apply.py` matches by **name** and only compares the fields `config.yaml` sets.
 It never deletes: anything not in `config.yaml` is reported as `unmanaged` and
-left alone. Correspondents are mostly created by the AI workflow, so they stay
+left alone, apart from the fields in `unmanaged_defaults`, which it enforces on
+every unmanaged tag and document type. Correspondents are mostly created by the AI workflow, so they stay
 unmanaged unless one needs fixed matching.
 
 Renaming something in `config.yaml` creates a new object; rename it in the UI first.
@@ -53,23 +54,31 @@ handwritten "£100" as "£ {00" with 91% confidence, so there is no threshold
 that would pick out handwriting. Every document goes through vision OCR;
 pages that are already digital text are skipped (`OCR_SKIP_DIGITAL_PAGES`).
 
-The metadata workflow has two `apply_ai_suggestions` actions, because
+The metadata workflow has three `apply_ai_suggestions` actions, because
 `ai_create_missing` is per action:
 
 | Action | Fields | Creates missing? | Overwrites? |
 |---|---|---|---|
 | 1 | title, correspondent, created | yes | yes |
-| 2 | tags, document type | no | no |
+| 2 | tags | yes | no |
+| 3 | document type | no | no |
 
 - **Overwrite is needed for the title:** Paperless always sets it to the filename
   at consumption, so "fill only if empty" would never apply it.
 - **Candidates come from similar documents only**, not the full list, so a
   near-empty library gets few tags. It improves as documents are tagged.
-- **Tags and types are a closed list.** Left to create them, the model invents a
-  new tag per document ("Mazda CX-5", "Commission"). It may only choose from
-  `config.yaml`. Scan-folder tags are added on top by the consumer.
-- **Two actions mean two LLM calls per document**, a few pence each on
-  `anthropic/claude-opus-5.5` via OpenRouter.
+- **Tags are open; types are a closed list.** A closed tag list left tickets
+  and holiday bookings untagged, since nothing in it fitted. The cost is that
+  the model invents near-duplicates ("Mazda CX-5", "Commission", "HK69 VRR"),
+  so merge or delete them from the `Inbox` review, and promote any keeper
+  into `config.yaml`. Types stay closed, as there are few enough to cover
+  everything. Scan-folder tags are added on top by the consumer.
+- **AI-created tags get `matching_algorithm: any`**, Paperless's default, so a
+  tag called `Training` lands on every later document containing the word.
+  `unmanaged_defaults` resets them to none, but only when `apply.py` runs, so
+  run it after an `Inbox` review or they bring back the classifier problem below.
+- **Three actions mean three LLM calls per document**, a few pence each on
+  `anthropic/claude-sonnet-5.5` via OpenRouter.
 
 New documents also get `Inbox` (an inbox tag), so whatever the AI decided can be
 reviewed and corrected.
