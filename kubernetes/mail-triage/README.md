@@ -214,6 +214,16 @@ and subject of each decision for 90 days, not the body.
 - **Missed notifications cost latency, not mail.** Pub/Sub only says
   "something changed", and every sync reads all history since the cursor. A
   resync also runs every 15 minutes without a notification.
+- **A new `rules.yaml` field crash-loops the old image until the new one is
+  built.** Unknown fields are refused on purpose, so a typo stops the pod
+  instead of being ignored. Flux applies the ConfigMap at once and Reloader
+  restarts the pod onto the old binary, which exits with
+  `field ... not found in type main.rules` until the build pushes, a few
+  minutes later.
+- **Paperless must allow the namespaced host.** Calls go to
+  `paperless-paperless-ngx.paperless`, which has to be in
+  `PAPERLESS_ALLOWED_HOSTS`; without it Django answers every request with a
+  bare HTML "Bad Request (400)".
 - **A rule label must exist in Gmail** or the pod exits at startup naming it.
   Create the label before adding it to `rules.yaml`.
 - **Re-processing is idempotent once live, not in dry run.** A failed sync is

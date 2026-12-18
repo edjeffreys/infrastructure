@@ -5,8 +5,8 @@ image:
 
 env:
   PAPERLESS_URL: https://paperless.tail5f17e.ts.net
-  # PAPERLESS_URL alone limits Django to that host, refusing paperless-gpt's in-cluster calls.
-  PAPERLESS_ALLOWED_HOSTS: paperless.tail5f17e.ts.net,paperless-paperless-ngx
+  # PAPERLESS_URL alone limits Django to that host; in-cluster callers (paperless-gpt, mail-triage) use the other two.
+  PAPERLESS_ALLOWED_HOSTS: paperless.tail5f17e.ts.net,paperless-paperless-ngx,paperless-paperless-ngx.paperless
   PAPERLESS_TIME_ZONE: Europe/London
   PAPERLESS_OCR_LANGUAGE: eng
   PAPERLESS_REDIS: redis://redis:6379
