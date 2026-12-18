@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strconv"
 	"time"
+
+	"github.com/nats-io/nats.go/jetstream"
 )
 
 type triager struct {
@@ -14,6 +16,7 @@ type triager struct {
 	rules  *rules
 	g      *google
 	jev    *jevClient
+	claude *claudeClient
 	st     *store
 	ids    map[string]string
 	names  map[string]string
@@ -45,6 +48,14 @@ func (t *triager) loop(ctx context.Context) error {
 
 	batches := make(chan []pulled)
 	go t.pull(ctx, batches)
+	escalated := make(chan jetstream.Msg)
+	if t.claude != nil {
+		c, err := t.st.escalations(ctx)
+		if err != nil {
+			return fmt.Errorf("escalation consumer: %w", err)
+		}
+		go t.fetchEscalations(ctx, c, escalated)
+	}
 	resync, rewatch := time.NewTicker(t.cfg.resync), time.NewTicker(t.cfg.rewatch)
 	defer resync.Stop()
 	defer rewatch.Stop()
@@ -62,6 +73,8 @@ func (t *triager) loop(ctx context.Context) error {
 			if err := t.g.ack(ctx, t.sub(), msgs); err != nil {
 				slog.Warn("pubsub ack", "err", err)
 			}
+		case m := <-escalated:
+			t.handleEscalation(ctx, m)
 		case <-resync.C:
 			t.syncAndLog(ctx)
 		case <-rewatch.C:

@@ -20,6 +20,8 @@ var (
 	// Neither can send. The delegation allowlist in the Workspace admin console is what enforces it.
 	gmailScopes  = []string{"https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.modify.restricted"}
 	pubsubScopes = []string{"https://www.googleapis.com/auth/pubsub"}
+	// Its own token, so an allowlist without it breaks only trip filing, not the service.
+	labelScopes = []string{"https://www.googleapis.com/auth/gmail.labels"}
 )
 
 const (
@@ -28,7 +30,7 @@ const (
 )
 
 type google struct {
-	gmail, pubsub *http.Client
+	gmail, pubsub, labeller *http.Client
 }
 
 func newGoogle(ctx context.Context) (*google, error) {
@@ -55,7 +57,7 @@ func newGoogle(ctx context.Context) (*google, error) {
 		c.Timeout = 100 * time.Second
 		return c
 	}
-	return &google{gmail: conf(gmailScopes, user), pubsub: conf(pubsubScopes, "")}, nil
+	return &google{gmail: conf(gmailScopes, user), pubsub: conf(pubsubScopes, ""), labeller: conf(labelScopes, user)}, nil
 }
 
 type apiError struct {
@@ -185,6 +187,13 @@ func (g *google) currentHistory(ctx context.Context) (string, error) {
 	}
 	err := call(ctx, g.gmail, http.MethodGet, gmailAPI+"/profile", nil, &p)
 	return p.HistoryID, err
+}
+
+func (g *google) createLabel(ctx context.Context, name string) (string, error) {
+	var l label
+	err := call(ctx, g.labeller, http.MethodPost, gmailAPI+"/labels",
+		map[string]string{"name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show"}, &l)
+	return l.ID, err
 }
 
 func (g *google) message(ctx context.Context, id string) (*gmailMessage, error) {

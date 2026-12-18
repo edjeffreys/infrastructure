@@ -52,7 +52,9 @@ var tabs = map[string]string{
 	"CATEGORY_FORUMS":     "Forums",
 }
 
-func parse(m *gmailMessage) email {
+func parse(m *gmailMessage) email { return parseLimit(m, bodyLimit) }
+
+func parseLimit(m *gmailMessage, limit int) email {
 	e := email{ID: m.ID, Labels: m.LabelIDs, GmailTab: "Primary"}
 	for _, h := range m.Payload.Headers {
 		switch strings.ToLower(h.Name) {
@@ -92,7 +94,7 @@ func parse(m *gmailMessage) email {
 	default:
 		e.Body = m.Snippet
 	}
-	e.Body = truncate(strings.Join(strings.Fields(e.Body), " "), bodyLimit)
+	e.Body = truncate(strings.Join(strings.Fields(e.Body), " "), limit)
 	return e
 }
 

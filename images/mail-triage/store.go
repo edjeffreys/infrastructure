@@ -86,16 +86,21 @@ type decision struct {
 	verdict
 }
 
-func (s *store) record(ctx context.Context, d decision) error {
-	b, err := json.Marshal(d)
+func (s *store) publish(ctx context.Context, subject string, v any) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	if _, err := s.js.Publish(ctx, "mail.decision."+d.ID, b); err != nil {
+	_, err = s.js.Publish(ctx, subject, b)
+	return err
+}
+
+func (s *store) record(ctx context.Context, d decision) error {
+	if err := s.publish(ctx, "mail.decision."+d.ID, d); err != nil {
 		return err
 	}
 	if d.Escalate {
-		_, err = s.js.Publish(ctx, "mail.escalate."+d.ID, b)
+		return s.publish(ctx, "mail.escalate."+d.ID, d)
 	}
-	return err
+	return nil
 }
