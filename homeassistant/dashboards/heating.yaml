@@ -166,6 +166,24 @@ views:
     - type: tile
       entity: sensor.dining_room_ht_battery
       name: Dining room battery
+    - type: tile
+      entity: sensor.lounge_ht_temperature
+      name: Lounge
+    - type: tile
+      entity: sensor.lounge_ht_battery
+      name: Lounge battery
+    - type: tile
+      entity: sensor.bedroom_1_ht_temperature
+      name: Master bedroom
+    - type: tile
+      entity: sensor.bedroom_1_ht_battery
+      name: Master bedroom battery
+    - type: tile
+      entity: sensor.bedroom_2_ht_temperature
+      name: Spare bedroom
+    - type: tile
+      entity: sensor.bedroom_2_ht_battery
+      name: Spare bedroom battery
   - type: grid
     cards:
     - type: heading

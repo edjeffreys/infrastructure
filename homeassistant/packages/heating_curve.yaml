@@ -103,10 +103,12 @@ template:
         device_class: temperature
         state_class: measurement
         availability: >
-          {{ ['sensor.nursery_ht_temperature', 'sensor.living_room_ht_temperature', 'sensor.dining_room_ht_temperature']
-             | select('has_value') | list | count >= 2 }}
+          {{ ['sensor.nursery_ht_temperature', 'sensor.living_room_ht_temperature', 'sensor.dining_room_ht_temperature',
+              'sensor.lounge_ht_temperature', 'sensor.bedroom_1_ht_temperature', 'sensor.bedroom_2_ht_temperature']
+             | select('has_value') | list | count >= 3 }}
         state: >
-          {% set t = ['sensor.nursery_ht_temperature', 'sensor.living_room_ht_temperature', 'sensor.dining_room_ht_temperature']
+          {% set t = ['sensor.nursery_ht_temperature', 'sensor.living_room_ht_temperature', 'sensor.dining_room_ht_temperature',
+                      'sensor.lounge_ht_temperature', 'sensor.bedroom_1_ht_temperature', 'sensor.bedroom_2_ht_temperature']
              | select('has_value') | map('states') | map('float') | list %}
           {{ (t | sum / t | count) | round(2) }}
 
@@ -329,7 +331,8 @@ automation:
     mode: single
     triggers:
       - trigger: numeric_state
-        entity_id: [sensor.nursery_ht_battery, sensor.living_room_ht_battery, sensor.dining_room_ht_battery]
+        entity_id: [sensor.nursery_ht_battery, sensor.living_room_ht_battery, sensor.dining_room_ht_battery,
+                    sensor.lounge_ht_battery, sensor.bedroom_1_ht_battery, sensor.bedroom_2_ht_battery]
         below: 20
       - trigger: time
         at: "09:00:00"
@@ -337,7 +340,7 @@ automation:
       - variables:
           problems: >
             {% set ns = namespace(p=[]) %}
-            {% for id in ['nursery', 'living_room', 'dining_room'] %}
+            {% for id in ['nursery', 'living_room', 'dining_room', 'lounge', 'bedroom_1', 'bedroom_2'] %}
               {% set t = 'sensor.' ~ id ~ '_ht_temperature' %}
               {% set room = id | replace('_', ' ') | capitalize %}
               {% set bat = states('sensor.' ~ id ~ '_ht_battery') | float(-1) %}
