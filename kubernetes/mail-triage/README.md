@@ -103,7 +103,7 @@ nats stream view MAIL --subject 'mail.decision.>'
 Each decision carries the full Choice distribution, so you can tune thresholds
 from these records without re-asking Jev. To cut over:
 
-1. Drop `-dry-run=true` from `deployment.yaml`.
+1. Set `-dry-run=false` in `deployment.yaml` (the flag defaults to true, so dropping it is not enough).
 2. Change the "Gmail tidy-up" routine to file trips only. Its scope rule
    ("skipping emails that already have one of the labels below") would now skip
    everything mail-triage labelled `Holidays`, so it must become "emails with
