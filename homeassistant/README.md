@@ -94,7 +94,9 @@ The ViCare living-room climate sensor (`E3_RoomSensor`) is not usable: the
 public API returns only its battery and signal strength, not temperature.
 
 **Room temperatures come from Aqara T1s via zigbee2mqtt**
-(`kubernetes/zigbee2mqtt/`): `sensor.{nursery,living_room,dining_room}_ht_*`.
+(`kubernetes/zigbee2mqtt/`): `sensor.{nursery,living_room,dining_room,lounge,bedroom_1,bedroom_2}_ht_*`.
+`sensor.house_temperature` is the plain mean of all six (`bedroom_1` is the
+master, `bedroom_2` the spare).
 They replaced the Shelly H&Ts, whose `sensor.{bedroom,kitchen,bathroom}_*`
 entities are dead. A silent T1 goes `unavailable` only because zigbee2mqtt's
 availability check is on (25 h for battery devices). That is what the health
