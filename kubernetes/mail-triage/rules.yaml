@@ -1,0 +1,178 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mail-triage-rules
+  namespace: mail-triage
+data:
+  rules.yaml: |
+    threshold: 0.8
+    keep_unread_below: 0.3
+    managed_prefixes: ["Holidays/"]
+    none: >-
+      Email from a real person writing to Ed personally (including calendar invites from family),
+      or anything that fits none of the other labels.
+    labels:
+      - name: Holidays
+        tab: updates
+        escalate: true
+        describe: >-
+          A travel booking or trip logistics: hotels and stays (Premier Inn, booking.com including messages
+          from the host, Airbnb, hotels.com, Travelodge, Vrbo), flights (itineraries, travel documents,
+          check-in, schedule changes), ferries, Eurostar, car hire, airport parking, and airport lounges
+          booked for a trip. Not marketing, deals, review or feedback requests, vouchers, upgrade offers,
+          loyalty newsletters or generic safety notices from these companies: those are Clutter.
+
+      - name: Accounts
+        tab: keep
+        describe: >-
+          An account security or account-status notice from any service: sign-in alerts, new device or
+          login notifications, verification or one-time codes, password or 2FA changes, security incidents
+          or data breach notices, account deletion or closure warnings, login method changes, Find My device
+          alerts, "important information about your account". Not developer services such as GitHub,
+          HashiCorp or Cloudflare: those are Dev.
+
+      - name: Admin
+        tab: keep
+        describe: >-
+          Personal life admin that needs Ed to do or know something: government and gov.uk (DVSA tests,
+          HMRC, council, DVLA), health, counselling and appointments, pension documents and statements,
+          credit reports and credit alerts, secure messages from banks ("You have a new message"), and
+          customer-support query threads. Not bank marketing.
+
+      - name: Clutter
+        tab: promotions
+        mark_read: true
+        threshold: 0.9
+        describe: >-
+          Bulk marketing or a newsletter: sales, discounts, product promotions, digests, "suggestions for
+          you", bank marketing or awareness emails, LinkedIn games and notifications, and review or feedback
+          requests. Includes marketing written to look personal, like a "Hi Edward" email from a named
+          person at a company. When in doubt, this is not Clutter.
+        gmail_tab: [Promotions]
+        from:
+          - tldrnewsletter.com
+          - daily.dev
+          - thetimes.co.uk
+          - nextdoor.co.uk
+          - meetup.com
+          - lovevery.com
+          - smolproducts.com
+          - lanxshoes.com
+          - campwild.uk
+          - judge.me
+          - gamers-outlet.net
+          - desiringgod.org
+          - welcometobob.com
+          - openrouter.ai
+          - hellofresh.co.uk
+          - mails.theaa.com
+          - eden.co.uk
+          - havanahouse.co.uk
+          - biogaia.co.uk
+          - caudabe.com
+          - falcamstore.com
+          - on1.com
+          - solidstarts.com
+          - healthspan.co.uk
+          - grafana.com
+          - modular.com
+          - gocompare.com
+          - imbeggar.com
+          - pretavoir.co.uk
+          - b.royallondon.com
+          - techsoup.uk
+          - news.gemini.com
+          - vehiclesmart.com
+          - ladybirdplantcare.co.uk
+          - news.riserapp.com
+          - pimoroni.com
+          - boardgamearena.com
+          - coatpaints.com
+          - emails.hyperjar.com
+          - membership.prioritypass.com
+          - marketing@crm.paybyphone.com
+        subject:
+          - how did we do
+          - how did your courier do
+          - hear what you think
+          - what did you think
+          - share your experience
+          - your feedback is important
+
+      - name: Church
+        tab: updates
+        describe: From Southampton Lighthouse International Church (SLIC), usually via ChurchSuite.
+        from: [churchsuite.com]
+
+      - name: Tickets
+        tab: updates
+        describe: A train or event e-ticket.
+        from: [thetrainline.com, trainline.com]
+
+      - name: Deliveries
+        tab: updates
+        mark_read: true
+        describe: >-
+          A parcel tracking update: dispatched, shipped, out for delivery, on its way, packed, ready to be
+          shipped, delivery date updated, delivered, being sent soon.
+        from:
+          - evri.com
+          - royalmail.com
+          - dpd.co.uk
+          - yodel.co.uk
+          - dhl.com
+          - sendcloud.com
+          - shipment-tracking@amazon.co.uk
+          - order-update@amazon.co.uk
+
+      - name: Orders
+        tab: updates
+        describe: An order confirmation, receipt or click-and-collect notice.
+        from:
+          - auto-confirm@amazon.co.uk
+          - sainsburys.co.uk
+          - toolstation.com
+          - argos.co.uk
+          - paybyphone.com
+          - jdwetherspoon.co.uk
+          - loungers.co.uk
+
+      - name: Bills
+        tab: updates
+        describe: >-
+          A direct debit, utility or phone bill, meter reading, energy statement, invoice, credit note,
+          subscription or hosting renewal, statement, or account terms change from a financial provider.
+        from:
+          - gocardless.com
+          - namecheap.com
+          - octopus.energy
+          - eon-uk.com
+          - three.co.uk
+          - onelink.com
+          - storj.io
+          - trading212.com
+          - communications.paypal.com
+          - e-vanguard.co.uk
+          - sealsubscriptions-email.com
+          - skio.com
+
+      - name: Dev
+        tab: updates
+        mark_read: true
+        keep_unread_when: >-
+          Is it a security notice: a new key added, a sign-in, a new device, a token, or another security alert?
+        describe: >-
+          From a developer service (GitHub, HashiCorp, UptimeRobot, AirGPU, Cloudflare notifications other
+          than invoices), or server mail such as "Cron Daemon" or root@ cron output.
+        from:
+          - github.com
+          - hashicorp.com
+          - uptimerobot.com
+          - airgpu.com
+          - notify.cloudflare.com
+
+      - name: Alerts
+        tab: updates
+        mark_read: true
+        describe: A saved-search or roadworks alert, e.g. Rightmove, Autotrader, one.network.
+        from: [rightmove.co.uk, autotrader.co.uk, one.network]

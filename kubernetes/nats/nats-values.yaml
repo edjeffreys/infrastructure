@@ -100,6 +100,13 @@ config:
                 - "homeassistant.sensor.heating_curve_advisor.>"
                 - "homeassistant.heating_curve.>"
               subscribe: ["_INBOX.>", "homeassistant.status"]
+          - user: "CN=mail-triage.mail-triage"
+            permissions:
+              publish:
+                - "$JS.API.STREAM.INFO.MAIL"
+                - "$JS.API.STREAM.MSG.GET.MAIL"
+                - "mail.>"
+              subscribe: ["_INBOX.>"]
       SYS:
         users:
           - user: "CN=nats-box-sys.nats"
