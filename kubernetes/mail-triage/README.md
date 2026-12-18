@@ -162,7 +162,10 @@ filter.
 | `Paperless/Failed` | the filer | Paperless rejected at least one PDF; the reason is on `mail.paperless.<id>` |
 
 **At triage**, an email with PDFs gets one extra Jev question per attachment
-(`paperless.keep_when` in `rules.yaml`). `Paperless` is added unless Jev is
+(`paperless.keep_when` in `rules.yaml`). Travel is split by what the PDF
+records: a booking that shows the amount paid is kept, so refunds and insurance
+claims have it, while tickets, boarding passes and itineraries are not, since
+the `Holidays/<trip>` label already finds them. `Paperless` is added unless Jev is
 confident every PDF is a no (all below `skip_below`, 0.3): unsure counts as
 yes, because a stray document costs one delete and a missing payslip costs
 more. That holds for email from real people too, where nothing else changes.

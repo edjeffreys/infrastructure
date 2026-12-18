@@ -16,9 +16,11 @@ data:
       tags: [Email]
       keep_when: >-
         Is it a document Ed would want in his document archive: an invoice, receipt, bill, statement,
-        payslip, pension or tax document, contract, insurance policy, warranty, or a letter from a bank,
-        council or government? Not travel tickets or boarding passes, marketing brochures, menus,
-        newsletters, or generic terms and conditions.
+        payslip, pension or tax document, contract, insurance policy (travel insurance included),
+        warranty, a visa or travel authorisation (ESTA, ETA), or a letter from a bank, council or
+        government? A travel booking counts when the PDF shows the amount paid, as an invoice or
+        receipt does, even if it is also a ticket. Not tickets, boarding passes or itineraries that
+        show no payment, marketing brochures, menus, newsletters, or generic terms and conditions.
     none: >-
       Email from a real person writing to Ed personally (including calendar invites from family),
       or anything that fits none of the other labels.
