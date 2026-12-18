@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -32,7 +31,7 @@ type paperlessRecord struct {
 func (t *triager) ensurePaperlessLabels(ctx context.Context) error {
 	pl := t.rules.Paperless
 	for _, name := range []string{pl.Label, pl.Filed, pl.Failed} {
-		if t.ids[name] != "" {
+		if t.labelID(name) != "" {
 			continue
 		}
 		if _, err := t.createGmailLabel(ctx, name); err != nil {
@@ -47,22 +46,18 @@ func (t *triager) createGmailLabel(ctx context.Context, name string) (string, er
 	if err != nil {
 		return "", err
 	}
-	t.ids[name], t.names[id] = id, name
+	t.setLabel(name, id)
 	slog.Info("created label", "name", name)
 	return id, nil
 }
 
-func (t *triager) syncPaperless(ctx context.Context, start string) (string, error) {
-	ids, latest, err := t.g.labelled(ctx, start, t.ids[t.rules.Paperless.Label])
-	if err != nil {
-		return start, fmt.Errorf("gmail history (paperless): %w", err)
-	}
+func (t *triager) fileAll(ctx context.Context, ids []string) error {
 	for _, id := range ids {
 		if err := t.file(ctx, id); err != nil {
-			return start, fmt.Errorf("filing %s: %w", id, err)
+			return fmt.Errorf("filing %s: %w", id, err)
 		}
 	}
-	return latest, nil
+	return nil
 }
 
 func (t *triager) file(ctx context.Context, id string) error {
@@ -75,7 +70,7 @@ func (t *triager) file(ctx context.Context, id string) error {
 		return err
 	}
 	e := parse(msg)
-	if !e.has(t.ids[pl.Label]) {
+	if !e.has(t.labelID(pl.Label)) {
 		return nil
 	}
 	if len(e.pdfs) == 0 {
@@ -85,7 +80,7 @@ func (t *triager) file(ctx context.Context, id string) error {
 
 	tags := append([]string{}, pl.Tags...)
 	for _, l := range e.Labels {
-		if n := t.names[l]; t.rules.label(n) != nil {
+		if n := t.labelName(l); t.rules.label(n) != nil {
 			tags = append(tags, n)
 		}
 	}
@@ -120,7 +115,7 @@ func (t *triager) file(ctx context.Context, id string) error {
 	if failed {
 		rec.Result = pl.Failed
 	}
-	if err := t.g.modify(ctx, id, []string{t.ids[rec.Result]}, []string{t.ids[pl.Label]}); err != nil {
+	if err := t.g.modify(ctx, id, []string{t.labelID(rec.Result)}, []string{t.labelID(pl.Label)}); err != nil {
 		return fmt.Errorf("modify: %w", err)
 	}
 	metrics.decided(rec.Result, "filer", 0)
@@ -151,13 +146,4 @@ func (t *triager) recordPaperless(ctx context.Context, rec paperlessRecord) {
 	if err := t.st.publish(ctx, "mail.paperless."+rec.ID, rec); err != nil {
 		slog.Warn("recording paperless result", "id", rec.ID, "err", err)
 	}
-}
-
-func laterHistory(a, b string) string {
-	x, errA := strconv.ParseUint(a, 10, 64)
-	y, errB := strconv.ParseUint(b, 10, 64)
-	if errA != nil || (errB == nil && y > x) {
-		return b
-	}
-	return a
 }

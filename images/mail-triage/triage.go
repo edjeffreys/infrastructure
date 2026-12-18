@@ -6,9 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
+	"cloud.google.com/go/pubsub/v2"
 	"github.com/nats-io/nats.go/jetstream"
+	"golang.org/x/sync/errgroup"
+	"google.golang.org/api/option"
 )
 
 type triager struct {
@@ -19,9 +24,42 @@ type triager struct {
 	claude    *claudeClient
 	paperless *paperlessClient
 	st        *store
-	ids       map[string]string
-	names     map[string]string
-	cursor    string
+
+	labelMu sync.RWMutex
+	ids     map[string]string
+	names   map[string]string
+}
+
+func (t *triager) labelID(name string) string {
+	t.labelMu.RLock()
+	defer t.labelMu.RUnlock()
+	return t.ids[name]
+}
+
+func (t *triager) labelName(id string) string {
+	t.labelMu.RLock()
+	defer t.labelMu.RUnlock()
+	return t.names[id]
+}
+
+func (t *triager) setLabel(name, id string) {
+	t.labelMu.Lock()
+	defer t.labelMu.Unlock()
+	if t.names == nil {
+		t.names = map[string]string{}
+	}
+	t.ids[name], t.names[id] = id, name
+}
+
+func (t *triager) findLabel(name string) (string, bool) {
+	t.labelMu.RLock()
+	defer t.labelMu.RUnlock()
+	for n, id := range t.ids {
+		if strings.EqualFold(n, name) {
+			return id, true
+		}
+	}
+	return "", false
 }
 
 func (t *triager) sub() string {
@@ -41,48 +79,54 @@ func (t *triager) loop(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if t.cursor, err = t.st.history(ctx); err != nil {
-		return fmt.Errorf("reading history cursor: %w", err)
+	inbox, err := t.openCursor(ctx, historySubject, w.HistoryID)
+	if err != nil {
+		return err
 	}
-	if t.cursor == "" {
-		slog.Info("no history cursor; starting from now", "history_id", w.HistoryID)
-		t.cursor = w.HistoryID
-		if err := t.st.setHistory(ctx, t.cursor); err != nil {
+	syncers := []*syncer{newSyncer("sync", func(ctx context.Context) error {
+		return t.follow(ctx, inbox, t.g.added, t.triageAll)
+	})}
+	if t.rules.Paperless != nil {
+		// Filing used to share the triage cursor, so a first run carries on from it.
+		filer, err := t.openCursor(ctx, paperlessSubject, inbox.id)
+		if err != nil {
 			return err
 		}
+		label := t.labelID(t.rules.Paperless.Label)
+		syncers = append(syncers, newSyncer("paperless", func(ctx context.Context) error {
+			return t.follow(ctx, filer, func(ctx context.Context, start string) ([]string, string, error) {
+				return t.g.labelled(ctx, start, label)
+			}, t.fileAll)
+		}))
 	}
-
-	batches := make(chan []pulled)
-	go t.pull(ctx, batches)
-	escalated := make(chan jetstream.Msg)
+	var escalations jetstream.Consumer
 	if t.claude != nil {
-		c, err := t.st.escalations(ctx)
-		if err != nil {
+		if escalations, err = t.st.escalations(ctx); err != nil {
 			return fmt.Errorf("escalation consumer: %w", err)
 		}
-		go t.fetchEscalations(ctx, c, escalated)
 	}
-	resync, rewatch := time.NewTicker(t.cfg.resync), time.NewTicker(t.cfg.rewatch)
-	defer resync.Stop()
-	defer rewatch.Stop()
+	ps, err := pubsub.NewClient(ctx, t.cfg.project, option.WithTokenSource(t.g.pubsub))
+	if err != nil {
+		return fmt.Errorf("pubsub client: %w", err)
+	}
+	defer ps.Close()
 
-	t.syncAndLog(ctx)
+	var wg sync.WaitGroup
+	for _, s := range syncers {
+		wg.Go(func() { s.run(ctx, t.cfg.resync) })
+	}
+	if escalations != nil {
+		wg.Go(func() { t.reviewEscalations(ctx, escalations) })
+	}
+	wg.Go(func() { t.receive(ctx, ps.Subscriber(t.sub()), syncers) })
+	defer wg.Wait()
+
+	rewatch := time.NewTicker(t.cfg.rewatch)
+	defer rewatch.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case msgs := <-batches:
-			if !t.syncAndLog(ctx) {
-				time.Sleep(30 * time.Second)
-				continue
-			}
-			if err := t.g.ack(ctx, t.sub(), msgs); err != nil {
-				slog.Warn("pubsub ack", "err", err)
-			}
-		case m := <-escalated:
-			t.handleEscalation(ctx, m)
-		case <-resync.C:
-			t.syncAndLog(ctx)
 		case <-rewatch.C:
 			if _, err := t.watch(ctx); err != nil {
 				metrics.fail("watch")
@@ -92,22 +136,92 @@ func (t *triager) loop(ctx context.Context) error {
 	}
 }
 
-func (t *triager) pull(ctx context.Context, out chan<- []pulled) {
-	for ctx.Err() == nil {
-		msgs, err := t.g.pull(ctx, t.sub())
-		switch {
-		case err != nil:
-			metrics.fail("pull")
-			slog.Warn("pubsub pull", "err", err)
-			sleep(ctx, 30*time.Second)
-		case len(msgs) == 0:
-			sleep(ctx, 2*time.Second)
-		default:
+func (t *triager) receive(ctx context.Context, sub *pubsub.Subscriber, syncers []*syncer) {
+	for {
+		err := sub.Receive(ctx, func(ctx context.Context, m *pubsub.Message) {
+			// Triage first, so the filer's sync already sees any Paperless label triage added.
+			for _, s := range syncers {
+				if s.kick(ctx) != nil {
+					m.Nack()
+					return
+				}
+			}
+			m.Ack()
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		metrics.fail("pull")
+		slog.Warn("pubsub receive", "err", err)
+		sleep(ctx, 30*time.Second)
+	}
+}
+
+// One worker per history cursor. Each sync reads everything since its cursor, so one sync
+// answers every notification that queued while the previous one ran.
+type syncer struct {
+	stage   string
+	sync    func(context.Context) error
+	kicks   chan chan error
+	backoff time.Duration
+}
+
+func newSyncer(stage string, sync func(context.Context) error) *syncer {
+	metrics.expectSync(stage)
+	return &syncer{stage: stage, sync: sync, kicks: make(chan chan error), backoff: 30 * time.Second}
+}
+
+func (s *syncer) run(ctx context.Context, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	s.once(ctx, nil)
+	for {
+		var waiting []chan error
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case w := <-s.kicks:
+			waiting = append(waiting, w)
+		}
+		for queued := true; queued; {
 			select {
-			case out <- msgs:
-			case <-ctx.Done():
+			case w := <-s.kicks:
+				waiting = append(waiting, w)
+			default:
+				queued = false
 			}
 		}
+		s.once(ctx, waiting)
+	}
+}
+
+func (s *syncer) once(ctx context.Context, waiting []chan error) {
+	err := s.sync(ctx)
+	if err != nil {
+		metrics.fail(s.stage)
+		slog.Error(s.stage, "err", err)
+		sleep(ctx, s.backoff)
+	} else {
+		metrics.synced(s.stage)
+	}
+	for _, w := range waiting {
+		w <- err
+	}
+}
+
+func (s *syncer) kick(ctx context.Context) error {
+	done := make(chan error, 1)
+	select {
+	case s.kicks <- done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -121,7 +235,7 @@ func sleep(ctx context.Context, d time.Duration) {
 func (t *triager) watch(ctx context.Context) (watchResponse, error) {
 	labels := []string{"INBOX"}
 	if t.rules.Paperless != nil {
-		labels = append(labels, t.ids[t.rules.Paperless.Label])
+		labels = append(labels, t.labelID(t.rules.Paperless.Label))
 	}
 	w, err := t.g.watch(ctx, "projects/"+t.cfg.project+"/topics/"+t.cfg.topic, labels)
 	if err != nil {
@@ -144,56 +258,74 @@ func (t *triager) loadLabels(ctx context.Context) error {
 			return fmt.Errorf("label %q from the rules does not exist in Gmail", l.Name)
 		}
 	}
-	t.ids, t.names = ids, make(map[string]string, len(ids))
+	names := make(map[string]string, len(ids))
 	for n, id := range ids {
-		t.names[id] = n
+		names[id] = n
 	}
+	t.labelMu.Lock()
+	defer t.labelMu.Unlock()
+	t.ids, t.names = ids, names
 	return nil
 }
 
-func (t *triager) syncAndLog(ctx context.Context) bool {
-	if err := t.sync(ctx); err != nil {
-		metrics.fail("sync")
-		slog.Error("sync", "err", err)
-		return false
-	}
-	metrics.synced()
-	return true
+type cursor struct {
+	subject, id string
 }
 
-func (t *triager) sync(ctx context.Context) error {
-	ids, latest, err := t.g.added(ctx, t.cursor)
+func (t *triager) openCursor(ctx context.Context, subject, start string) (*cursor, error) {
+	id, err := t.st.cursor(ctx, subject)
+	if err != nil {
+		return nil, fmt.Errorf("reading cursor %s: %w", subject, err)
+	}
+	if id == "" {
+		slog.Info("no history cursor; starting from now", "cursor", subject, "history_id", start)
+		id = start
+		if err := t.st.setCursor(ctx, subject, id); err != nil {
+			return nil, err
+		}
+	}
+	return &cursor{subject: subject, id: id}, nil
+}
+
+func (t *triager) follow(ctx context.Context, c *cursor, list func(context.Context, string) ([]string, string, error),
+	handle func(context.Context, []string) error) error {
+	ids, latest, err := list(ctx, c.id)
 	if isStatus(err, 404) {
 		cur, err := t.g.currentHistory(ctx)
 		if err != nil {
 			return err
 		}
-		slog.Warn("history cursor expired; mail since it is left for the scheduled routine", "from", t.cursor, "to", cur)
-		t.cursor = cur
-		return t.st.setHistory(ctx, cur)
+		slog.Warn("history cursor expired; mail since it is left for the scheduled routine", "cursor", c.subject, "from", c.id, "to", cur)
+		c.id = cur
+		return t.st.setCursor(ctx, c.subject, cur)
 	}
 	if err != nil {
 		return fmt.Errorf("gmail history: %w", err)
 	}
-	for _, id := range ids {
-		if err := t.process(ctx, id); err != nil {
-			return fmt.Errorf("message %s: %w", id, err)
-		}
+	if err := handle(ctx, ids); err != nil {
+		return err
 	}
-	if t.rules.Paperless != nil {
-		pl, err := t.syncPaperless(ctx, t.cursor)
-		if err != nil {
+	if latest != c.id {
+		if err := t.st.setCursor(ctx, c.subject, latest); err != nil {
 			return err
 		}
-		latest = laterHistory(latest, pl)
-	}
-	if latest != t.cursor {
-		if err := t.st.setHistory(ctx, latest); err != nil {
-			return err
-		}
-		t.cursor = latest
+		c.id = latest
 	}
 	return nil
+}
+
+func (t *triager) triageAll(ctx context.Context, ids []string) error {
+	g, ctx := errgroup.WithContext(ctx)
+	g.SetLimit(t.cfg.workers)
+	for _, id := range ids {
+		g.Go(func() error {
+			if err := t.process(ctx, id); err != nil {
+				return fmt.Errorf("message %s: %w", id, err)
+			}
+			return nil
+		})
+	}
+	return g.Wait()
 }
 
 func (t *triager) process(ctx context.Context, id string) error {
@@ -209,7 +341,7 @@ func (t *triager) process(ctx context.Context, id string) error {
 		return nil
 	}
 	for _, l := range e.Labels {
-		if t.rules.managed(t.names[l]) {
+		if t.rules.managed(t.labelName(l)) {
 			return nil
 		}
 	}
@@ -244,13 +376,13 @@ func (t *triager) process(ctx context.Context, id string) error {
 
 func (t *triager) changes(e email, v verdict) (add, remove []string) {
 	if v.Paperless {
-		add = append(add, t.ids[t.rules.Paperless.Label])
+		add = append(add, t.labelID(t.rules.Paperless.Label))
 	}
 	if v.Label == noLabel {
 		return add, nil
 	}
 	l := t.rules.label(v.Label)
-	add = append(add, t.ids[l.Name])
+	add = append(add, t.labelID(l.Name))
 	if tab, ok := tabLabels[l.Tab]; ok {
 		if !e.has(tab) {
 			add = append(add, tab)

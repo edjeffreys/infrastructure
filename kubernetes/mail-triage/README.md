@@ -7,12 +7,13 @@ then files trips into `Holidays/YYYY-MM Place` and settles the emails Jev was
 unsure of (see "Escalation").
 
 ```
-Gmail ──watch()──► Pub/Sub topic gmail-inbox ──pull──► mail-triage
+Gmail ──watch()──► Pub/Sub topic gmail-inbox ──StreamingPull──► mail-triage
                                                          │ history.list since cursor
-                                                         │ sender rules + Jev (OpenRouter)
+                                                         │ sender rules + Jev (OpenRouter), 4 at once
                                                          │ messages.modify (unless dry-run)
                                                          ▼
-                                    NATS stream MAIL: mail.state.history (cursor)
+                                    NATS stream MAIL: mail.state.history (triage cursor)
+                                                      mail.state.paperless (filer cursor)
                                                       mail.decision.<id> (every verdict)
                                                       mail.escalate.<id> ──► Claude (OpenRouter)
                                                       mail.claude.<id>   (every review)
@@ -22,6 +23,15 @@ Gmail ──watch()──► Pub/Sub topic gmail-inbox ──pull──► mail-
 
 Source: `images/mail-triage/`. Rules: `rules.yaml` here, a ConfigMap; Reloader
 restarts the pod when it changes.
+
+Three workers run side by side, so a slow one never delays the others: triage,
+the Paperless filer and the Claude review. Notifications arrive over a
+StreamingPull stream, which Google keeps open and pushes into, so there is no
+polling gap. Each notification wakes triage and then the filer, and is acked
+only once both have synced. If either sync fails, the worker waits 30s and the
+notification is nacked, so Pub/Sub redelivers it. Notifications that arrive during a sync share the next one, since
+each sync reads everything since its cursor. Triage asks Jev about up to
+`-workers` (4) emails at once.
 
 ## How it decides
 
@@ -122,8 +132,9 @@ from these records without re-asking Jev. To cut over:
 A verdict has `escalate: true` when its label sets `escalate` (Holidays), or
 when Jev leaned towards a label but not above its threshold. Those decisions are
 also published on `mail.escalate.<id>`, and the durable consumer `claude` reads
-them one at a time on the same loop as the Jev pass, so Gmail changes never
-overlap.
+them one at a time on its own worker, so a slow review never holds up triage.
+They can't overlap with triage on the same email: triage skips anything already
+carrying a managed label, and the review re-checks the email before changing it.
 
 For each one it fetches the email again, with up to 20,000 characters of body,
 and gives up quietly if the email has changed since: archived, given a trip
@@ -171,8 +182,9 @@ yes, because a stray document costs one delete and a missing payslip costs
 more. That holds for email from real people too, where nothing else changes.
 
 **The filer** reacts to the label being added. The Gmail watch covers
-`Paperless` as well as `INBOX`, and every sync also reads `labelAdded` history
-for it from the same cursor. For each email still carrying the label it posts
+`Paperless` as well as `INBOX`, and the filer reads `labelAdded` history for it
+from its own cursor, `mail.state.paperless`. A first run starts that cursor from
+the triage one. For each email still carrying the label it posts
 **every** PDF to `POST /api/documents/post_document/` with:
 
 - the filename as title
@@ -217,6 +229,10 @@ and subject of each decision for 90 days, not the body.
 - **Missed notifications cost latency, not mail.** Pub/Sub only says
   "something changed", and every sync reads all history since the cursor. A
   resync also runs every 15 minutes without a notification.
+- **Failures are counted per worker.** `mail_triage_failures_total` uses
+  `stage="sync"` for triage and `stage="paperless"` for the filer.
+  `mail_triage_last_sync_timestamp_seconds` is the older of the two, so
+  `MailTriageStale` fires when either one stalls.
 - **A new `rules.yaml` field crash-loops the old image until the new one is
   built.** Unknown fields are refused on purpose, so a typo stops the pod
   instead of being ignored. Flux applies the ConfigMap at once and Reloader

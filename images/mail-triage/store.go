@@ -14,7 +14,10 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-const historySubject = "mail.state.history"
+const (
+	historySubject   = "mail.state.history"
+	paperlessSubject = "mail.state.paperless"
+)
 
 type store struct {
 	nc     *nats.Conn
@@ -60,8 +63,8 @@ func openStore(ctx context.Context, c config) (*store, error) {
 
 func (s *store) close() { s.nc.Drain() }
 
-func (s *store) history(ctx context.Context) (string, error) {
-	m, err := s.stream.GetLastMsgForSubject(ctx, historySubject)
+func (s *store) cursor(ctx context.Context, subject string) (string, error) {
+	m, err := s.stream.GetLastMsgForSubject(ctx, subject)
 	if errors.Is(err, jetstream.ErrMsgNotFound) {
 		return "", nil
 	}
@@ -71,8 +74,8 @@ func (s *store) history(ctx context.Context) (string, error) {
 	return string(m.Data), nil
 }
 
-func (s *store) setHistory(ctx context.Context, id string) error {
-	_, err := s.js.Publish(ctx, historySubject, []byte(id))
+func (s *store) setCursor(ctx context.Context, subject, id string) error {
+	_, err := s.js.Publish(ctx, subject, []byte(id))
 	return err
 }
 
