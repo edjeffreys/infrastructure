@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -33,14 +32,14 @@ type google struct {
 }
 
 func newGoogle(ctx context.Context) (*google, error) {
-	user := os.Getenv("GMAIL_USER")
+	user := env("GMAIL_USER")
 	var key struct {
 		ClientEmail  string `json:"client_email"`
 		PrivateKey   string `json:"private_key"`
 		PrivateKeyID string `json:"private_key_id"`
 		TokenURI     string `json:"token_uri"`
 	}
-	if err := json.Unmarshal([]byte(os.Getenv("GOOGLE_SERVICE_ACCOUNT_KEY")), &key); err != nil || key.ClientEmail == "" || key.PrivateKey == "" {
+	if err := json.Unmarshal([]byte(env("GOOGLE_SERVICE_ACCOUNT_KEY")), &key); err != nil || key.ClientEmail == "" || key.PrivateKey == "" {
 		return nil, errors.New("GOOGLE_SERVICE_ACCOUNT_KEY must hold the service account's JSON key")
 	}
 	if user == "" {

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 )
@@ -22,11 +21,11 @@ type jevClient struct {
 }
 
 func newJev() (*jevClient, error) {
-	key := os.Getenv("OPENROUTER_API_KEY")
+	key := env("OPENROUTER_API_KEY")
 	if key == "" {
 		return nil, errors.New("OPENROUTER_API_KEY is not set")
 	}
-	model := os.Getenv("JEV_MODEL")
+	model := env("JEV_MODEL")
 	if model == "" {
 		model = "jev-latest"
 	}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -31,7 +32,7 @@ func main() {
 	flag.StringVar(&c.natsKey, "nats-key", "/etc/nats-client/tls.key", "client key")
 	flag.StringVar(&c.stream, "stream", "MAIL", "stream holding history state and decisions")
 	flag.StringVar(&c.rules, "rules", "/etc/mail-triage/rules.yaml", "label rules")
-	flag.StringVar(&c.project, "gcp-project", os.Getenv("GCP_PROJECT"), "Google Cloud project holding the Pub/Sub topic")
+	flag.StringVar(&c.project, "gcp-project", env("GCP_PROJECT"), "Google Cloud project holding the Pub/Sub topic")
 	flag.StringVar(&c.topic, "topic", "gmail-inbox", "Pub/Sub topic Gmail publishes to")
 	flag.StringVar(&c.subscription, "subscription", "mail-triage", "Pub/Sub pull subscription on the topic")
 	flag.StringVar(&c.listen, "listen", ":8080", "health and metrics endpoint")
@@ -95,3 +96,6 @@ func serve(addr string, st *store) {
 		os.Exit(1)
 	}
 }
+
+// Values pasted into 1Password often carry a trailing newline, which breaks resource names.
+func env(name string) string { return strings.TrimSpace(os.Getenv(name)) }
