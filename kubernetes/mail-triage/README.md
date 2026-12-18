@@ -1,10 +1,10 @@
 # mail-triage
 
 Labels and tidies Gmail as each email arrives, instead of three times a day.
-It replaces most of the "Gmail tidy-up" cloud routine: Part A (one main label,
-mark read where the rule says so), Part C (the inbox tab), and the top-level
-`Holidays` label from Part B. Filing into `Holidays/YYYY-MM Place` stays with
-the routine, or a later Claude step (see "Escalation").
+It replaces the "Gmail tidy-up" cloud routine. Jev gives every email one main
+label, marks it read where the rule says so and sets its inbox tab. Claude
+then files trips into `Holidays/YYYY-MM Place` and settles the emails Jev was
+unsure of (see "Escalation").
 
 ```
 Gmail ──watch()──► Pub/Sub topic gmail-inbox ──pull──► mail-triage
@@ -14,7 +14,8 @@ Gmail ──watch()──► Pub/Sub topic gmail-inbox ──pull──► mail-
                                                          ▼
                                     NATS stream MAIL: mail.state.history (cursor)
                                                       mail.decision.<id> (every verdict)
-                                                      mail.escalate.<id> (for a later step)
+                                                      mail.escalate.<id> ──► Claude (OpenRouter)
+                                                      mail.claude.<id>   (every review)
 ```
 
 Source: `images/mail-triage/`. Rules: `rules.yaml` here, a ConfigMap; Reloader
@@ -32,11 +33,14 @@ restarts the pod when it changes.
    from `openrouter.ai` is Accounts, not Clutter.
 5. With no sender rule, Jev's pick is used only above the label's threshold
    (0.8, Clutter 0.9, because "when in doubt, not Clutter"). Otherwise the
-   email is left alone, and the routine still sees it.
+   email is left alone and escalated, if Jev leaned towards a label at all.
 
 Jev returns probabilities over the options it was given and never text, so an
 email carrying instructions can at worst be mislabelled. It can't make the
-service do anything else. The code calls only `messages.modify`.
+service do anything else. Claude does return text, but its reply must match a
+JSON schema whose `label` is one of the rule labels, and the code accepts a
+`trip` only if it matches `Holidays/YYYY-MM Place`. The code calls only
+`messages.modify`, plus `labels.create` for a new trip.
 
 **It cannot send mail.** It authenticates as a Workspace service account with
 domain-wide delegation, impersonating the mailbox, and asks for only
@@ -77,8 +81,11 @@ Everything below is one-off and manual.
    controls → Domain-wide delegation, add that client ID with exactly:
 
    ```
-   https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/gmail.modify.restricted
+   https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/gmail.modify.restricted,https://www.googleapis.com/auth/gmail.labels
    ```
+
+   `gmail.labels` manages labels only and cannot send. It gets its own token,
+   so an entry without it breaks only the creation of new trip labels.
 
 4. **1Password item** `mail-triage` in vault `Secrets`. Its fields become
    environment variables:
@@ -104,36 +111,56 @@ Each decision carries the full Choice distribution, so you can tune thresholds
 from these records without re-asking Jev. To cut over:
 
 1. Set `-dry-run=false` in `deployment.yaml` (the flag defaults to true, so dropping it is not enough).
-2. Change the "Gmail tidy-up" routine to file trips only. Its scope rule
-   ("skipping emails that already have one of the labels below") would now skip
-   everything mail-triage labelled `Holidays`, so it must become "emails with
-   `Holidays` but no `Holidays/` sub-label, plus inbox mail with none of the
-   labels". That second part keeps it as a backstop for whatever Jev was unsure
-   of. Once a day is enough.
+2. Delete the "Gmail tidy-up" routine. If it kept running, it would skip every
+   email mail-triage had labelled, because it skips anything with one of its
+   labels.
 
 ## Escalation
 
 A verdict has `escalate: true` when its label sets `escalate` (Holidays), or
-when Jev leaned towards a label but not above its threshold. Those decisions
-are also published on `mail.escalate.<id>`. Nothing consumes them yet. They
-are the hook for a Claude step via OpenRouter (as paperless calls
-`anthropic/claude-sonnet-5.5`), which would read the email, pick an existing
-`Holidays/` sub-label or propose a new `YYYY-MM Place` name for code to check,
-and settle the unsure ones. Creating trip labels needs `gmail.labels` added to
-the delegation allowlist; it manages labels only and cannot send.
+when Jev leaned towards a label but not above its threshold. Those decisions are
+also published on `mail.escalate.<id>`, and the durable consumer `claude` reads
+them one at a time on the same loop as the Jev pass, so Gmail changes never
+overlap.
+
+For each one it fetches the email again, with up to 20,000 characters of body,
+and gives up quietly if the email has changed since: archived, given a trip
+label, or filed under another label by hand. Otherwise it asks
+`anthropic/claude-sonnet-5.5` (`-claude-model`; empty turns the review off)
+for a label and a trip:
+
+- **Holidays:** files it under the trip Claude names. An existing label is
+  matched case-insensitively; a new one is created. If Claude thinks it is not
+  travel after all, the email keeps Jev's `Holidays` and gets no trip.
+- **Unsure:** applies Claude's label, with the label's usual tab and read state,
+  except that Dev stays unread, because its security question was never asked.
+  `none` leaves the email alone.
+
+Every review is recorded on `mail.claude.<id>`, with Claude's one-line reason:
+
+```bash
+nats stream view MAIL --subject 'mail.claude.>'
+```
+
+A failed review is retried after 2 minutes, up to 5 tries. A refusal that won't
+change on retry is dropped with an `escalation dropped` log line: a 4xx from
+OpenRouter, or a 403 creating a label, which means `gmail.labels` is missing
+from the allowlist.
 
 ## Privacy
 
-The headers and up to 6000 characters of each email's body go to OpenRouter and
-TypeSafe. That's the same trade-off as paperless. Turn on zero data retention in
-the OpenRouter account's privacy settings. The `MAIL` stream keeps the sender
+The headers and up to 6,000 characters of each email's body go to OpenRouter and
+TypeSafe; for escalated emails, up to 20,000 characters also go to Anthropic.
+That's the same trade-off as paperless. Claude requests ask OpenRouter for
+zero-data-retention providers only (`provider.zdr`); turn ZDR on in the
+account's privacy settings too, which also covers Jev. The `MAIL` stream keeps the sender
 and subject of each decision for 90 days, not the body.
 
 ## Gotchas
 
 - **The cursor can expire.** Gmail keeps history for about a week. If the
   service is down longer than that, it jumps to the current history ID and
-  logs `history cursor expired`. Mail from the gap is left for the routine.
+  logs `history cursor expired`. Mail from the gap is never triaged.
 - **The key does not expire.** Rotate it by adding a second key, updating the
   1Password item, then deleting the old key in Google Cloud.
 - **Missed notifications cost latency, not mail.** Pub/Sub only says

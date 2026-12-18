@@ -105,6 +105,10 @@ config:
               publish:
                 - "$JS.API.STREAM.INFO.MAIL"
                 - "$JS.API.STREAM.MSG.GET.MAIL"
+                - "$JS.API.CONSUMER.CREATE.MAIL.claude.>"
+                - "$JS.API.CONSUMER.INFO.MAIL.claude"
+                - "$JS.API.CONSUMER.MSG.NEXT.MAIL.claude"
+                - "$JS.ACK.MAIL.claude.>"
                 - "mail.>"
               subscribe: ["_INBOX.>"]
       SYS:

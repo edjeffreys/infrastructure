@@ -20,6 +20,7 @@ type config struct {
 	rules                              string
 	project, topic, subscription       string
 	listen                             string
+	claudeModel                        string
 	dryRun                             bool
 	resync, rewatch                    time.Duration
 }
@@ -36,6 +37,7 @@ func main() {
 	flag.StringVar(&c.topic, "topic", "gmail-inbox", "Pub/Sub topic Gmail publishes to")
 	flag.StringVar(&c.subscription, "subscription", "mail-triage", "Pub/Sub pull subscription on the topic")
 	flag.StringVar(&c.listen, "listen", ":8080", "health and metrics endpoint")
+	flag.StringVar(&c.claudeModel, "claude-model", "anthropic/claude-sonnet-5.5", "OpenRouter model that reviews escalations; empty turns the review off")
 	flag.BoolVar(&c.dryRun, "dry-run", true, "decide and record, but change nothing in Gmail")
 	flag.DurationVar(&c.resync, "resync", 15*time.Minute, "sync this often even without a notification")
 	flag.DurationVar(&c.rewatch, "rewatch", 24*time.Hour, "renew the Gmail watch this often; it expires after 7 days")
@@ -68,15 +70,21 @@ func run(ctx context.Context, c config) error {
 	if err != nil {
 		return err
 	}
+	var claude *claudeClient
+	if c.claudeModel != "" {
+		if claude, err = newClaude(c.claudeModel); err != nil {
+			return err
+		}
+	}
 	st, err := openStore(ctx, c)
 	if err != nil {
 		return err
 	}
 	defer st.close()
 
-	t := &triager{cfg: c, rules: rules, g: g, jev: jev, st: st}
+	t := &triager{cfg: c, rules: rules, g: g, jev: jev, claude: claude, st: st}
 	go serve(c.listen, st)
-	slog.Info("starting", "dry_run", c.dryRun, "labels", len(rules.Labels))
+	slog.Info("starting", "dry_run", c.dryRun, "labels", len(rules.Labels), "claude", c.claudeModel)
 	return t.loop(ctx)
 }
 
