@@ -77,7 +77,9 @@ through exactly 2.20.15.
 ## AI suggestions
 
 v3's built-in AI suggests title, tags, correspondent and type, through
-OpenRouter (`openai-like` backend) to `anthropic/claude-opus-5.5`.
+OpenRouter (`openai-like` backend) to `anthropic/claude-sonnet-5.5`. The OpenRouter
+guardrail requires zero data retention, which only Amazon Bedrock and Google Vertex
+offer for it; a guardrail without either fails every suggestion with `LLMProviderError`.
 
 - **Key:** `PAPERLESS_AI_LLM_API_KEY` on the `paperless` 1Password item, reaching the
   pod via `paperless-secret`. After editing the item, restart the 1Password operator.
