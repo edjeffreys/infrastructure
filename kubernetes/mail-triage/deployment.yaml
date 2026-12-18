@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: mail-triage
-          image: ghcr.io/edjeffreys/mail-triage:latest
+          image: ghcr.io/edjeffreys/mail-triage:latest@sha256:d5cee315d791f8ec5173d8ffadbe52b8d95a43f9b20b656ae13cfdf78baf076a
           args: ["-dry-run=true"]
           envFrom:
             - secretRef:
