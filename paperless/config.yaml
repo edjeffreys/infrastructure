@@ -20,6 +20,11 @@ tags:
   - {name: Vision OCR Done, matching_algorithm: none}
   - {name: Vision OCR Failed, matching_algorithm: none}
 
+# The AI creates tags with matching "any", Paperless's default.
+unmanaged_defaults:
+  tags: {matching_algorithm: none}
+  document_types: {matching_algorithm: none}
+
 document_types:
   - {name: Bill, matching_algorithm: none}
   - {name: Receipt, matching_algorithm: none}
@@ -52,13 +57,17 @@ workflows:
         filter_has_tags: [Vision OCR Done]
       - type: manual
     actions:
-      # Two actions, so two LLM calls per document: create_missing is per action.
+      # Three actions, so three LLM calls per document: create_missing is per action.
       - type: apply_ai_suggestions
         ai_suggestion_fields: [title, correspondent, created]
         ai_create_missing: true
         ai_overwrite_existing: true
       - type: apply_ai_suggestions
-        ai_suggestion_fields: [tags, document_type]
+        ai_suggestion_fields: [tags]
+        ai_create_missing: true
+        ai_overwrite_existing: false
+      - type: apply_ai_suggestions
+        ai_suggestion_fields: [document_type]
         ai_create_missing: false
         ai_overwrite_existing: false
       # Without this, every later edit to the document would re-run the AI over it.

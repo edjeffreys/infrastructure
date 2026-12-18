@@ -147,7 +147,7 @@ def _canon_value(v):
     return sorted(v) if isinstance(v, list) and all(isinstance(x, (int, str)) for x in v) else v
 
 
-def sync(client: Client, endpoint: str, desired: list[dict], apply: bool) -> int:
+def sync(client: Client, endpoint: str, desired: list[dict], apply: bool, defaults: dict | None = None) -> int:
     objects = client.list(endpoint)
     live = {o["name"].casefold(): o for o in objects}
     for name in sorted({n for n in (o["name"].casefold() for o in objects) if sum(o["name"].casefold() == n for o in objects) > 1}):
@@ -177,6 +177,16 @@ def sync(client: Client, endpoint: str, desired: list[dict], apply: bool) -> int
     unmanaged = sorted(live[n]["name"] for n in set(live) - {i["name"].casefold() for i in desired})
     if unmanaged:
         print(f"  ? {endpoint}: unmanaged {', '.join(map(repr, unmanaged))}")
+    for name in unmanaged if defaults else []:
+        obj = live[name.casefold()]
+        changes = differs(defaults, obj)
+        if not changes:
+            continue
+        pending += 1
+        for field, (have, want) in changes.items():
+            print(f"  ~ {endpoint}: unmanaged {obj['name']!r} {field}: {have!r} -> {want!r}")
+        if apply:
+            client.request("PATCH", f"/api/{endpoint}/{obj['id']}/", {k: defaults[k] for k in changes})
     return pending
 
 
@@ -195,8 +205,11 @@ def main() -> None:
     client = Client(args.url, token)
 
     pending = 0
+    defaults = config.get("unmanaged_defaults", {})
     for key, endpoint in SIMPLE_KINDS:
-        pending += sync(client, endpoint, [normalise_simple(i) for i in config.get(key, [])], args.apply)
+        d = defaults.get(key)
+        d = d and {k: MATCHING[v] if k == "matching_algorithm" else v for k, v in d.items()}
+        pending += sync(client, endpoint, [normalise_simple(i) for i in config.get(key, [])], args.apply, d)
     tag_ids = {t["name"].casefold(): t["id"] for t in client.list("tags")}
     workflows = [normalise_workflow(w, tag_ids) for w in config.get("workflows", [])]
     pending += sync(client, "workflows", workflows, args.apply)
