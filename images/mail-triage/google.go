@@ -25,13 +25,11 @@ var (
 	labelScopes = []string{"https://www.googleapis.com/auth/gmail.labels"}
 )
 
-const (
-	gmailAPI  = "https://gmail.googleapis.com/gmail/v1/users/me"
-	pubsubAPI = "https://pubsub.googleapis.com/v1"
-)
+const gmailAPI = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 type google struct {
-	gmail, pubsub, labeller *http.Client
+	gmail, labeller *http.Client
+	pubsub          oauth2.TokenSource
 }
 
 func newGoogle(ctx context.Context) (*google, error) {
@@ -52,13 +50,16 @@ func newGoogle(ctx context.Context) (*google, error) {
 		key.TokenURI = "https://oauth2.googleapis.com/token"
 	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: 30 * time.Second})
+	jwtConf := func(scopes []string, subject string) *jwt.Config {
+		return &jwt.Config{Email: key.ClientEmail, PrivateKey: []byte(key.PrivateKey), PrivateKeyID: key.PrivateKeyID,
+			TokenURL: key.TokenURI, Scopes: scopes, Subject: subject}
+	}
 	conf := func(scopes []string, subject string) *http.Client {
-		c := (&jwt.Config{Email: key.ClientEmail, PrivateKey: []byte(key.PrivateKey), PrivateKeyID: key.PrivateKeyID,
-			TokenURL: key.TokenURI, Scopes: scopes, Subject: subject}).Client(ctx)
+		c := jwtConf(scopes, subject).Client(ctx)
 		c.Timeout = 100 * time.Second
 		return c
 	}
-	return &google{gmail: conf(gmailScopes, user), pubsub: conf(pubsubScopes, ""), labeller: conf(labelScopes, user)}, nil
+	return &google{gmail: conf(gmailScopes, user), pubsub: jwtConf(pubsubScopes, "").TokenSource(ctx), labeller: conf(labelScopes, user)}, nil
 }
 
 type apiError struct {
@@ -234,26 +235,6 @@ func (g *google) message(ctx context.Context, id string) (*gmailMessage, error) 
 func (g *google) modify(ctx context.Context, id string, add, remove []string) error {
 	return call(ctx, g.gmail, http.MethodPost, gmailAPI+"/messages/"+url.PathEscape(id)+"/modify",
 		map[string][]string{"addLabelIds": add, "removeLabelIds": remove}, nil)
-}
-
-type pulled struct {
-	AckID string `json:"ackId"`
-}
-
-func (g *google) pull(ctx context.Context, sub string) ([]pulled, error) {
-	var r struct {
-		ReceivedMessages []pulled `json:"receivedMessages"`
-	}
-	err := call(ctx, g.pubsub, http.MethodPost, pubsubAPI+"/"+sub+":pull", map[string]int{"maxMessages": 100}, &r)
-	return r.ReceivedMessages, err
-}
-
-func (g *google) ack(ctx context.Context, sub string, msgs []pulled) error {
-	ids := make([]string, len(msgs))
-	for i, m := range msgs {
-		ids[i] = m.AckID
-	}
-	return call(ctx, g.pubsub, http.MethodPost, pubsubAPI+"/"+sub+":acknowledge", map[string][]string{"ackIds": ids}, nil)
 }
 
 func (g *google) checkCannotSend(ctx context.Context) error {

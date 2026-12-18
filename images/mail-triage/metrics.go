@@ -10,19 +10,39 @@ import (
 
 type registry struct {
 	mu          sync.Mutex
-	lastSync    time.Time
+	lastSync    map[string]time.Time
 	watchExpiry time.Time
 	decisions   map[[2]string]int
 	failures    map[string]int
 	cost        float64
 }
 
-var metrics = &registry{decisions: map[[2]string]int{}, failures: map[string]int{}}
+var metrics = &registry{lastSync: map[string]time.Time{}, decisions: map[[2]string]int{}, failures: map[string]int{}}
 
-func (r *registry) synced() {
+func (r *registry) expectSync(stage string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.lastSync = time.Now()
+	r.lastSync[stage] = time.Time{}
+}
+
+func (r *registry) synced(stage string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastSync[stage] = time.Now()
+}
+
+// The oldest stage's, so MailTriageStale fires when any one of them stalls.
+func (r *registry) oldestSync() time.Time {
+	var oldest time.Time
+	for _, t := range r.lastSync {
+		if t.IsZero() {
+			return t
+		}
+		if oldest.IsZero() || t.Before(oldest) {
+			oldest = t
+		}
+	}
+	return oldest
 }
 
 func (r *registry) setWatchExpiry(t time.Time) {
@@ -48,8 +68,8 @@ func (r *registry) write(w http.ResponseWriter, _ *http.Request) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	if !r.lastSync.IsZero() {
-		fmt.Fprintf(w, "# TYPE mail_triage_last_sync_timestamp_seconds gauge\nmail_triage_last_sync_timestamp_seconds %d\n", r.lastSync.Unix())
+	if last := r.oldestSync(); !last.IsZero() {
+		fmt.Fprintf(w, "# TYPE mail_triage_last_sync_timestamp_seconds gauge\nmail_triage_last_sync_timestamp_seconds %d\n", last.Unix())
 	}
 	if !r.watchExpiry.IsZero() {
 		fmt.Fprintf(w, "# TYPE mail_triage_watch_expiry_timestamp_seconds gauge\nmail_triage_watch_expiry_timestamp_seconds %d\n", r.watchExpiry.Unix())

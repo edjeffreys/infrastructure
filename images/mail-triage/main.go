@@ -23,6 +23,7 @@ type config struct {
 	claudeModel                        string
 	paperlessURL                       string
 	dryRun                             bool
+	workers                            int
 	resync, rewatch                    time.Duration
 }
 
@@ -41,6 +42,7 @@ func main() {
 	flag.StringVar(&c.claudeModel, "claude-model", "anthropic/claude-sonnet-5.5", "OpenRouter model that reviews escalations; empty turns the review off")
 	flag.StringVar(&c.paperlessURL, "paperless-url", "http://paperless-paperless-ngx.paperless:8000", "Paperless API")
 	flag.BoolVar(&c.dryRun, "dry-run", true, "decide and record, but change nothing in Gmail")
+	flag.IntVar(&c.workers, "workers", 4, "emails triaged at once")
 	flag.DurationVar(&c.resync, "resync", 15*time.Minute, "sync this often even without a notification")
 	flag.DurationVar(&c.rewatch, "rewatch", 24*time.Hour, "renew the Gmail watch this often; it expires after 7 days")
 	flag.Parse()
@@ -54,6 +56,9 @@ func main() {
 }
 
 func run(ctx context.Context, c config) error {
+	if c.workers < 1 {
+		return errors.New("-workers must be at least 1")
+	}
 	if c.project == "" {
 		return errors.New("no Google Cloud project: set -gcp-project or GCP_PROJECT")
 	}

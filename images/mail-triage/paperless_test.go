@@ -127,11 +127,3 @@ func TestPaperlessDecision(t *testing.T) {
 		t.Errorf("orders with a receipt: %v", add)
 	}
 }
-
-func TestLaterHistory(t *testing.T) {
-	for _, c := range [][3]string{{"100", "99", "100"}, {"99", "100", "100"}, {"", "5", "5"}, {"7", "", "7"}} {
-		if got := laterHistory(c[0], c[1]); got != c[2] {
-			t.Errorf("%q vs %q: got %q", c[0], c[1], got)
-		}
-	}
-}

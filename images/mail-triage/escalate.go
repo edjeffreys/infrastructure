@@ -27,7 +27,7 @@ func (s *store) escalations(ctx context.Context) (jetstream.Consumer, error) {
 	})
 }
 
-func (t *triager) fetchEscalations(ctx context.Context, c jetstream.Consumer, out chan<- jetstream.Msg) {
+func (t *triager) reviewEscalations(ctx context.Context, c jetstream.Consumer) {
 	for ctx.Err() == nil {
 		batch, err := c.Fetch(1, jetstream.FetchMaxWait(30*time.Second))
 		if err != nil {
@@ -37,11 +37,7 @@ func (t *triager) fetchEscalations(ctx context.Context, c jetstream.Consumer, ou
 			continue
 		}
 		for m := range batch.Messages() {
-			select {
-			case out <- m:
-			case <-ctx.Done():
-				return
-			}
+			t.handleEscalation(ctx, m)
 		}
 	}
 }
@@ -132,7 +128,7 @@ func (t *triager) filedAs(e email) (string, bool) {
 	}
 	main := noLabel
 	for _, id := range e.Labels {
-		n := t.names[id]
+		n := t.labelName(id)
 		switch {
 		case strings.HasPrefix(n, tripParent+"/"):
 			return "", false
@@ -147,6 +143,8 @@ func (t *triager) filedAs(e email) (string, bool) {
 }
 
 func (t *triager) trips() []string {
+	t.labelMu.RLock()
+	defer t.labelMu.RUnlock()
 	var out []string
 	for n := range t.ids {
 		if strings.HasPrefix(n, tripParent+"/") {
@@ -180,10 +178,8 @@ func (t *triager) reviewChanges(ctx context.Context, e email, was string, rv rev
 }
 
 func (t *triager) tripLabel(ctx context.Context, name string) (string, error) {
-	for n, id := range t.ids {
-		if strings.EqualFold(n, name) {
-			return id, nil
-		}
+	if id, ok := t.findLabel(name); ok {
+		return id, nil
 	}
 	if t.cfg.dryRun {
 		return "", nil
@@ -194,15 +190,13 @@ func (t *triager) tripLabel(ctx context.Context, name string) (string, error) {
 	}
 	if err != nil {
 		if lerr := t.loadLabels(ctx); lerr == nil {
-			for n, existing := range t.ids {
-				if strings.EqualFold(n, name) {
-					return existing, nil
-				}
+			if existing, ok := t.findLabel(name); ok {
+				return existing, nil
 			}
 		}
 		return "", fmt.Errorf("creating label %q: %w", name, err)
 	}
 	slog.Info("created trip label", "name", name)
-	t.ids[name], t.names[id] = id, name
+	t.setLabel(name, id)
 	return id, nil
 }
