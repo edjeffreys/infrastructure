@@ -74,6 +74,8 @@ spec:
             k8s:io.kubernetes.pod.namespace: energy-telemetry
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: heating-curve
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: mail-triage
       toPorts:
         - ports:
             - port: "4222"

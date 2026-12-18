@@ -1,0 +1,83 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: mail-triage
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          # Routes lookups through Cilium's DNS proxy, which allow-api-egress's toFQDNs needs.
+          rules:
+            dns:
+              - matchPattern: "*"
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-api-egress
+  namespace: mail-triage
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mail-triage
+  egress:
+    - toFQDNs:
+        - matchName: openrouter.ai
+        - matchName: oauth2.googleapis.com
+        - matchName: gmail.googleapis.com
+        - matchName: pubsub.googleapis.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-nats-egress
+  namespace: mail-triage
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mail-triage
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: nats
+            app.kubernetes.io/component: nats
+      toPorts:
+        - ports:
+            - port: "4222"
+              protocol: TCP
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-prometheus-scrape
+  namespace: mail-triage
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mail-triage
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

@@ -1,0 +1,15 @@
+apiVersion: jetstream.nats.io/v1beta2
+kind: Stream
+metadata:
+  name: mail
+  namespace: mail-triage
+spec:
+  name: MAIL
+  subjects: ["mail.>"]
+  storage: file
+  replicas: 3
+  # One per subject: the latest history cursor, and the latest decision per message.
+  maxMsgsPerSubject: 1
+  maxAge: 2160h
+  maxBytes: 268435456
+  preventDelete: true
