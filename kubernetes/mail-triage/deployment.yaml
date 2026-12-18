@@ -27,7 +27,7 @@ spec:
       containers:
         - name: mail-triage
           image: ghcr.io/edjeffreys/mail-triage:latest
-          args: ["-dry-run=true"]
+          args: ["-dry-run=false"]
           envFrom:
             - secretRef:
                 name: mail-triage-secret
