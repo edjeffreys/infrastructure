@@ -17,8 +17,8 @@ env:
   PAPERLESS_AI_ENABLED: "true"
   PAPERLESS_AI_LLM_BACKEND: openai-like
   PAPERLESS_AI_LLM_ENDPOINT: https://openrouter.ai/api/v1
-  PAPERLESS_AI_LLM_MODEL: anthropic/claude-opus-5.5
-  # Paperless forces the tool call (tool_choice=required), which Opus 5.5 rejects with a 400.
+  PAPERLESS_AI_LLM_MODEL: anthropic/claude-sonnet-5.5
+  # Paperless forces the tool call (tool_choice=required), which Opus 5.5 and Sonnet 5.5 reject with a 400.
   PAPERLESS_AI_LLM_EXTRA_PARAMS: '{"tool_choice": "auto"}'
 
 envFrom:
