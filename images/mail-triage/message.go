@@ -12,14 +12,19 @@ const bodyLimit = 6000
 
 type gmailPart struct {
 	MimeType string `json:"mimeType"`
+	Filename string `json:"filename"`
 	Headers  []struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
 	} `json:"headers"`
-	Body struct {
-		Data string `json:"data"`
-	} `json:"body"`
+	Body  gmailBody   `json:"body"`
 	Parts []gmailPart `json:"parts"`
+}
+
+type gmailBody struct {
+	Data         string `json:"data"`
+	AttachmentID string `json:"attachmentId"`
+	Size         int    `json:"size"`
 }
 
 type gmailMessage struct {
@@ -42,6 +47,15 @@ type email struct {
 	GmailTab string   `json:"gmail_tab"`
 	Bulk     bool     `json:"bulk_mail"`
 	Body     string   `json:"body"`
+	PDFs     []string `json:"pdf_attachments,omitempty"`
+	Date8601 string   `json:"-"`
+	pdfs     []pdf
+}
+
+type pdf struct {
+	Filename     string
+	AttachmentID string
+	Inline       string
 }
 
 var tabs = map[string]string{
@@ -85,6 +99,13 @@ func parseLimit(m *gmailMessage, limit int) email {
 			e.GmailTab = t
 		}
 	}
+	e.pdfs = findPDFs(m.Payload)
+	for _, a := range e.pdfs {
+		e.PDFs = append(e.PDFs, a.Filename)
+	}
+	if t, err := mail.ParseDate(e.Date); err == nil {
+		e.Date8601 = t.Format("2006-01-02")
+	}
 	plain, htm := findText(m.Payload)
 	switch {
 	case plain != "":
@@ -117,12 +138,29 @@ func findText(p gmailPart) (plain, htm string) {
 	return plain, htm
 }
 
+func findPDFs(p gmailPart) []pdf {
+	var out []pdf
+	name := strings.ToLower(p.Filename)
+	if p.Filename != "" && (p.MimeType == "application/pdf" || strings.HasSuffix(name, ".pdf")) {
+		out = append(out, pdf{Filename: p.Filename, AttachmentID: p.Body.AttachmentID, Inline: p.Body.Data})
+	}
+	for _, c := range p.Parts {
+		out = append(out, findPDFs(c)...)
+	}
+	return out
+}
+
 func decode(s string) string {
+	b, _ := decodeBytes(s)
+	return string(b)
+}
+
+func decodeBytes(s string) ([]byte, error) {
 	b, err := base64.URLEncoding.DecodeString(s)
 	if err != nil {
-		b, _ = base64.RawURLEncoding.DecodeString(s)
+		return base64.RawURLEncoding.DecodeString(s)
 	}
-	return string(b)
+	return b, nil
 }
 
 var (

@@ -22,12 +22,22 @@ type labelRule struct {
 	GmailTab       []string `yaml:"gmail_tab"`
 }
 
+type paperlessRule struct {
+	Label     string   `yaml:"label"`
+	Filed     string   `yaml:"filed"`
+	Failed    string   `yaml:"failed"`
+	KeepWhen  string   `yaml:"keep_when"`
+	SkipBelow float64  `yaml:"skip_below"`
+	Tags      []string `yaml:"tags"`
+}
+
 type rules struct {
-	Threshold       float64     `yaml:"threshold"`
-	KeepUnreadBelow float64     `yaml:"keep_unread_below"`
-	None            string      `yaml:"none"`
-	Managed         []string    `yaml:"managed_prefixes"`
-	Labels          []labelRule `yaml:"labels"`
+	Threshold       float64        `yaml:"threshold"`
+	KeepUnreadBelow float64        `yaml:"keep_unread_below"`
+	None            string         `yaml:"none"`
+	Managed         []string       `yaml:"managed_prefixes"`
+	Labels          []labelRule    `yaml:"labels"`
+	Paperless       *paperlessRule `yaml:"paperless"`
 }
 
 const noLabel = "none"
@@ -51,6 +61,14 @@ func parseRules(b []byte) (*rules, error) {
 	}
 	if len(r.Labels) == 0 {
 		return nil, errors.New("no labels")
+	}
+	if pl := r.Paperless; pl != nil {
+		if pl.Label == "" || pl.Filed == "" || pl.Failed == "" || pl.KeepWhen == "" {
+			return nil, errors.New("paperless: label, filed, failed and keep_when are all required")
+		}
+		if pl.SkipBelow == 0 {
+			pl.SkipBelow = 0.3
+		}
 	}
 	seen := map[string]bool{}
 	for i := range r.Labels {
@@ -124,13 +142,18 @@ type verdict struct {
 	MarkRead    bool               `json:"mark_read"`
 	Choice      map[string]float64 `json:"choice,omitempty"`
 	KeepUnread  float64            `json:"keep_unread,omitempty"`
+	Paperless   bool               `json:"paperless,omitempty"`
+	PaperlessP  []float64          `json:"paperless_p,omitempty"`
 	Escalate    bool               `json:"escalate,omitempty"`
 }
 
 // Only a higher-ranked label beats a sender rule: a sign-in alert from a newsletter domain is Accounts.
 func (r *rules) decide(static *labelRule, a answers) verdict {
 	best, p := a.best()
-	v := verdict{Label: noLabel, Source: "none", Probability: p, Choice: a.Choice}
+	v := verdict{Label: noLabel, Source: "none", Probability: p, Choice: a.Choice, PaperlessP: a.Paperless}
+	for _, pp := range a.Paperless {
+		v.Paperless = v.Paperless || pp >= r.Paperless.SkipBelow
+	}
 	switch {
 	case static != nil && !(best != noLabel && r.index(best) < r.index(static.Name) && p >= r.label(best).Threshold):
 		v.Label, v.Source, v.Probability = static.Name, "rule", a.Choice[static.Name]

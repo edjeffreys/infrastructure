@@ -58,7 +58,7 @@ type question struct {
 	Criteria     any    `json:"criteria,omitempty"`
 }
 
-func (r *rules) questions() map[string]question {
+func (r *rules) questions(e email) map[string]question {
 	opts := make(ordered, 0, len(r.Labels)+1)
 	for i, l := range r.Labels {
 		opts = append(opts, [2]string{l.Name, fmt.Sprintf("Rank %d. %s", i+1, l.Describe)})
@@ -72,6 +72,12 @@ func (r *rules) questions() map[string]question {
 			Criteria: opts,
 		},
 	}
+	if r.Paperless != nil {
+		for i := range e.PDFs {
+			q["paperless_"+strconv.Itoa(i)] = question{Type: "noul",
+				Instructions: fmt.Sprintf("Consider the PDF attachment `email.pdf_attachments[%d]`. %s", i, r.Paperless.KeepWhen)}
+		}
+	}
 	for i, l := range r.Labels {
 		if l.KeepUnreadWhen != "" {
 			q["keep_unread_"+strconv.Itoa(i)] = question{Type: "noul", Instructions: "Suppose `email` is filed under " + l.Name + ". " + l.KeepUnreadWhen}
@@ -83,6 +89,7 @@ func (r *rules) questions() map[string]question {
 type answers struct {
 	Choice     map[string]float64
 	KeepUnread map[string]float64
+	Paperless  []float64
 	Model      string
 	Cost       float64
 }
@@ -101,7 +108,7 @@ func (j *jevClient) ask(ctx context.Context, r *rules, e email) (answers, error)
 	body, err := json.Marshal(map[string]any{
 		"model":     j.model,
 		"state":     map[string]any{"email": e},
-		"questions": r.questions(),
+		"questions": r.questions(e),
 	})
 	if err != nil {
 		return answers{}, err
@@ -124,10 +131,10 @@ func (j *jevClient) ask(ctx context.Context, r *rules, e email) (answers, error)
 	if resp.StatusCode != http.StatusOK {
 		return answers{}, fmt.Errorf("systemone: %w", &apiError{Status: resp.StatusCode, Body: string(bytes.TrimSpace(b[:min(len(b), 500)]))})
 	}
-	return parseAnswers(r, b)
+	return parseAnswers(r, e, b)
 }
 
-func parseAnswers(r *rules, b []byte) (answers, error) {
+func parseAnswers(r *rules, e email, b []byte) (answers, error) {
 	var resp struct {
 		Model   string `json:"model"`
 		Answers map[string]struct {
@@ -154,6 +161,15 @@ func parseAnswers(r *rules, b []byte) (answers, error) {
 			return a, fmt.Errorf("systemone: no keep_unread answer for %s", l.Name)
 		}
 		a.KeepUnread[l.Name] = *n
+	}
+	if r.Paperless != nil {
+		for i := range e.PDFs {
+			n := resp.Answers["paperless_"+strconv.Itoa(i)].Noul
+			if n == nil {
+				return a, fmt.Errorf("systemone: no paperless answer for attachment %d", i)
+			}
+			a.Paperless = append(a.Paperless, *n)
+		}
 	}
 	return a, nil
 }

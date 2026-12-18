@@ -66,6 +66,26 @@ spec:
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
+  name: allow-paperless-egress
+  namespace: mail-triage
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mail-triage
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: paperless
+            app.kubernetes.io/name: paperless-ngx
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
   name: allow-prometheus-scrape
   namespace: mail-triage
 spec:
