@@ -12,15 +12,16 @@ import (
 )
 
 type triager struct {
-	cfg    config
-	rules  *rules
-	g      *google
-	jev    *jevClient
-	claude *claudeClient
-	st     *store
-	ids    map[string]string
-	names  map[string]string
-	cursor string
+	cfg       config
+	rules     *rules
+	g         *google
+	jev       *jevClient
+	claude    *claudeClient
+	paperless *paperlessClient
+	st        *store
+	ids       map[string]string
+	names     map[string]string
+	cursor    string
 }
 
 func (t *triager) sub() string {
@@ -30,6 +31,11 @@ func (t *triager) sub() string {
 func (t *triager) loop(ctx context.Context) error {
 	if err := t.loadLabels(ctx); err != nil {
 		return err
+	}
+	if t.rules.Paperless != nil {
+		if err := t.ensurePaperlessLabels(ctx); err != nil {
+			return err
+		}
 	}
 	w, err := t.watch(ctx)
 	if err != nil {
@@ -113,7 +119,11 @@ func sleep(ctx context.Context, d time.Duration) {
 }
 
 func (t *triager) watch(ctx context.Context) (watchResponse, error) {
-	w, err := t.g.watch(ctx, "projects/"+t.cfg.project+"/topics/"+t.cfg.topic)
+	labels := []string{"INBOX"}
+	if t.rules.Paperless != nil {
+		labels = append(labels, t.ids[t.rules.Paperless.Label])
+	}
+	w, err := t.g.watch(ctx, "projects/"+t.cfg.project+"/topics/"+t.cfg.topic, labels)
 	if err != nil {
 		return w, fmt.Errorf("gmail watch: %w", err)
 	}
@@ -169,6 +179,13 @@ func (t *triager) sync(ctx context.Context) error {
 		if err := t.process(ctx, id); err != nil {
 			return fmt.Errorf("message %s: %w", id, err)
 		}
+	}
+	if t.rules.Paperless != nil {
+		pl, err := t.syncPaperless(ctx, t.cursor)
+		if err != nil {
+			return err
+		}
+		latest = laterHistory(latest, pl)
 	}
 	if latest != t.cursor {
 		if err := t.st.setHistory(ctx, latest); err != nil {
@@ -226,8 +243,11 @@ func (t *triager) process(ctx context.Context, id string) error {
 }
 
 func (t *triager) changes(e email, v verdict) (add, remove []string) {
+	if v.Paperless {
+		add = append(add, t.ids[t.rules.Paperless.Label])
+	}
 	if v.Label == noLabel {
-		return nil, nil
+		return add, nil
 	}
 	l := t.rules.label(v.Label)
 	add = append(add, t.ids[l.Name])

@@ -16,6 +16,8 @@ Gmail ──watch()──► Pub/Sub topic gmail-inbox ──pull──► mail-
                                                       mail.decision.<id> (every verdict)
                                                       mail.escalate.<id> ──► Claude (OpenRouter)
                                                       mail.claude.<id>   (every review)
+                                                      mail.paperless.<id> (every filing)
+   label Paperless added ──► filer ──► Paperless API ──► Paperless/Filed
 ```
 
 Source: `images/mail-triage/`. Rules: `rules.yaml` here, a ConfigMap; Reloader
@@ -147,10 +149,56 @@ change on retry is dropped with an `escalation dropped` log line: a 4xx from
 OpenRouter, or a 403 creating a label, which means `gmail.labels` is missing
 from the allowlist.
 
+## Paperless
+
+PDFs reach Paperless through a Gmail label, so anything that can add the label
+can file a document: Jev at triage, you by hand (archived mail too), or a Gmail
+filter.
+
+| Label | Set by | Meaning |
+|---|---|---|
+| `Paperless` | Jev, or you | send this email's PDFs to Paperless |
+| `Paperless/Filed` | the filer | done; replaces `Paperless` |
+| `Paperless/Failed` | the filer | Paperless rejected at least one PDF; the reason is on `mail.paperless.<id>` |
+
+**At triage**, an email with PDFs gets one extra Jev question per attachment
+(`paperless.keep_when` in `rules.yaml`). `Paperless` is added unless Jev is
+confident every PDF is a no (all below `skip_below`, 0.3): unsure counts as
+yes, because a stray document costs one delete and a missing payslip costs
+more. That holds for email from real people too, where nothing else changes.
+
+**The filer** reacts to the label being added. The Gmail watch covers
+`Paperless` as well as `INBOX`, and every sync also reads `labelAdded` history
+for it from the same cursor. For each email still carrying the label it posts
+**every** PDF to `POST /api/documents/post_document/` with:
+
+- the filename as title
+- the email's date as the document date
+- tags matched by name, case-insensitively, against Paperless's existing
+  tags: the email's Gmail label (Bills, Orders, …) plus `paperless.tags`
+  (`Email`). A name with no Paperless tag is skipped, never created.
+
+It waits up to 30s for Paperless's task. Success, a duplicate, or still queued
+count as filed; a consumption failure or a 4xx is `Paperless/Failed`. An email
+with the label but no PDF is ignored and keeps the label. To re-send, add
+`Paperless` again.
+
+Setup: a Paperless user `mail-triage` with permission to add documents and view
+tags and tasks, and its API token in the `mail-triage` 1Password item as
+`PAPERLESS_TOKEN`. Without the token, filing and the Jev question are both
+off and the pod logs `paperless filing is off`. The three Gmail labels are
+created at startup.
+
+Documents uploaded through the API are owned by the uploading user. A Paperless
+superuser sees them anyway; for anyone else, add a Paperless workflow
+(trigger: Consumption Started, source: API Upload) that assigns the owner, or
+the filed documents will look as if they never arrived.
+
 ## Privacy
 
-The headers and up to 6,000 characters of each email's body go to OpenRouter and
-TypeSafe; for escalated emails, up to 20,000 characters also go to Anthropic.
+The headers, the PDF filenames and up to 6,000 characters of each email's body
+go to OpenRouter and TypeSafe; the PDFs themselves go only to Paperless (whose
+own AI workflow then sends their text to OpenRouter, see its README); for escalated emails, up to 20,000 characters also go to Anthropic.
 That's the same trade-off as paperless. Claude requests ask OpenRouter for
 zero-data-retention providers only (`provider.zdr`); turn ZDR on in the
 account's privacy settings too, which also covers Jev. The `MAIL` stream keeps the sender

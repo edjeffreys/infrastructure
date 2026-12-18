@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -111,11 +112,11 @@ type watchResponse struct {
 	Expiration string `json:"expiration"`
 }
 
-func (g *google) watch(ctx context.Context, topic string) (watchResponse, error) {
+func (g *google) watch(ctx context.Context, topic string, labelIDs []string) (watchResponse, error) {
 	var w watchResponse
 	err := call(ctx, g.gmail, http.MethodPost, gmailAPI+"/watch", map[string]any{
 		"topicName":           topic,
-		"labelIds":            []string{"INBOX"},
+		"labelIds":            labelIDs,
 		"labelFilterBehavior": "INCLUDE",
 	}, &w)
 	return w, err
@@ -141,21 +142,33 @@ func (g *google) labels(ctx context.Context) (map[string]string, error) {
 }
 
 func (g *google) added(ctx context.Context, start string) ([]string, string, error) {
+	return g.history(ctx, start, "messageAdded", "INBOX")
+}
+
+func (g *google) labelled(ctx context.Context, start, labelID string) ([]string, string, error) {
+	return g.history(ctx, start, "labelAdded", labelID)
+}
+
+type historyMessage struct {
+	Message struct {
+		ID string `json:"id"`
+	} `json:"message"`
+	LabelIDs []string `json:"labelIds"`
+}
+
+func (g *google) history(ctx context.Context, start, kind, labelID string) ([]string, string, error) {
 	var ids []string
 	seen := map[string]bool{}
 	page, latest := "", start
 	for {
-		q := url.Values{"startHistoryId": {start}, "historyTypes": {"messageAdded"}, "labelId": {"INBOX"}}
+		q := url.Values{"startHistoryId": {start}, "historyTypes": {kind}, "labelId": {labelID}}
 		if page != "" {
 			q.Set("pageToken", page)
 		}
 		var r struct {
 			History []struct {
-				MessagesAdded []struct {
-					Message struct {
-						ID string `json:"id"`
-					} `json:"message"`
-				} `json:"messagesAdded"`
+				MessagesAdded []historyMessage `json:"messagesAdded"`
+				LabelsAdded   []historyMessage `json:"labelsAdded"`
 			} `json:"history"`
 			HistoryID     string `json:"historyId"`
 			NextPageToken string `json:"nextPageToken"`
@@ -170,6 +183,12 @@ func (g *google) added(ctx context.Context, start string) ([]string, string, err
 					ids = append(ids, m.Message.ID)
 				}
 			}
+			for _, m := range h.LabelsAdded {
+				if !seen[m.Message.ID] && slices.Contains(m.LabelIDs, labelID) {
+					seen[m.Message.ID] = true
+					ids = append(ids, m.Message.ID)
+				}
+			}
 		}
 		if r.HistoryID != "" {
 			latest = r.HistoryID
@@ -179,6 +198,16 @@ func (g *google) added(ctx context.Context, start string) ([]string, string, err
 		}
 		page = r.NextPageToken
 	}
+}
+
+func (g *google) attachment(ctx context.Context, msgID, attID string) ([]byte, error) {
+	var r struct {
+		Data string `json:"data"`
+	}
+	if err := call(ctx, g.gmail, http.MethodGet, gmailAPI+"/messages/"+url.PathEscape(msgID)+"/attachments/"+url.PathEscape(attID), nil, &r); err != nil {
+		return nil, err
+	}
+	return decodeBytes(r.Data)
 }
 
 func (g *google) currentHistory(ctx context.Context) (string, error) {

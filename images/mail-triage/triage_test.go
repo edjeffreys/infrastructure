@@ -183,7 +183,7 @@ func TestChanges(t *testing.T) {
 }
 
 func TestQuestionsKeepRankOrder(t *testing.T) {
-	q := mustRules(t, testRules).questions()
+	q := mustRules(t, testRules).questions(email{})
 	b, err := q["label"].Criteria.(ordered).MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestQuestionsKeepRankOrder(t *testing.T) {
 
 func TestParseAnswers(t *testing.T) {
 	r := mustRules(t, testRules)
-	a, err := parseAnswers(r, []byte(`{"model":"typesafe/jev-1.14","answers":{
+	a, err := parseAnswers(r, email{}, []byte(`{"model":"typesafe/jev-1.14","answers":{
 		"label":{"type":"choice","choice":"Dev","probabilities":{"Dev":0.9,"none":0.1}},
 		"keep_unread_4":{"type":"noul","noul":0.12}},"usage":{"cost":0.0003}}`))
 	if err != nil {
@@ -208,7 +208,7 @@ func TestParseAnswers(t *testing.T) {
 	if best, p := a.best(); best != "Dev" || p != 0.9 || a.KeepUnread["Dev"] != 0.12 || a.Cost != 0.0003 {
 		t.Errorf("got %+v", a)
 	}
-	if _, err := parseAnswers(r, []byte(`{"answers":{"label":{"probabilities":{"Dev":1}}}}`)); err == nil {
+	if _, err := parseAnswers(r, email{}, []byte(`{"answers":{"label":{"probabilities":{"Dev":1}}}}`)); err == nil {
 		t.Error("missing keep_unread answer accepted")
 	}
 }
@@ -221,11 +221,14 @@ func TestParseMessage(t *testing.T) {
 			Name  string `json:"name"`
 			Value string `json:"value"`
 		}{{"From", `"Shop" <News@Shop.Example>`}, {"Subject", "Sale"}, {"List-Unsubscribe", "<mailto:x>"}},
-		Parts: []gmailPart{{MimeType: "text/html", Body: struct {
-			Data string `json:"data"`
-		}{enc("<style>p{}</style><p>50% off&nbsp;today</p>")}}},
+		Parts: []gmailPart{{MimeType: "text/html", Body: gmailBody{Data: enc("<style>p{}</style><p>50% off&nbsp;today</p>")}},
+			{MimeType: "application/octet-stream", Filename: "Invoice-2026-12.PDF", Body: gmailBody{AttachmentID: "att1"}},
+			{MimeType: "image/png", Filename: "logo.png", Body: gmailBody{AttachmentID: "att2"}}},
 	}}
 	e := parse(m)
+	if len(e.pdfs) != 1 || e.pdfs[0].AttachmentID != "att1" || !slices.Equal(e.PDFs, []string{"Invoice-2026-12.PDF"}) {
+		t.Errorf("pdfs: got %+v", e.pdfs)
+	}
 	if e.Address != "news@shop.example" || e.domain() != "shop.example" || e.GmailTab != "Promotions" || !e.Bulk || e.Body != "50% off today" {
 		t.Errorf("got %+v", e)
 	}
