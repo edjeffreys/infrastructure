@@ -198,6 +198,11 @@ count as filed; a consumption failure or a 4xx is `Paperless/Failed`. An email
 with the label but no PDF is ignored and keeps the label. To re-send, add
 `Paperless` again.
 
+An attachment counts as a PDF by its name or MIME type, but the filer checks the
+content before sending it. Some senders label other files `application/pdf`,
+such as an Apple Wallet `.pkpass`. Anything without a `%PDF-` header is skipped,
+recorded as `skipped: not a PDF`, and doesn't fail the email.
+
 Setup: a Paperless user `mail-triage` with permission to add documents and view
 tags and tasks, and its API token in the `mail-triage` 1Password item as
 `PAPERLESS_TOKEN`. Without the token, filing and the Jev question are both

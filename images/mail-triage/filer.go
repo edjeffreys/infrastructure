@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -134,12 +135,21 @@ func (t *triager) upload(ctx context.Context, id string, e email, a pdf, tags []
 	if err != nil {
 		return false, "", fmt.Errorf("fetching %s: %w", a.Filename, err)
 	}
+	if !isPDF(data) {
+		return true, "skipped: not a PDF", nil
+	}
 	title := strings.TrimSuffix(a.Filename, path.Ext(a.Filename))
 	task, err := t.paperless.upload(ctx, a.Filename, data, title, e.Date8601, t.paperless.tagIDs(tags))
 	if err != nil {
 		return false, "", err
 	}
 	return t.paperless.outcome(ctx, task, consumeWait)
+}
+
+// Senders label other files application/pdf (an Apple Wallet .pkpass, for one), and Paperless
+// rejects them. The PDF spec lets the header sit anywhere in the first 1024 bytes.
+func isPDF(data []byte) bool {
+	return bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-"))
 }
 
 func (t *triager) recordPaperless(ctx context.Context, rec paperlessRecord) {
