@@ -127,3 +127,20 @@ func TestPaperlessDecision(t *testing.T) {
 		t.Errorf("orders with a receipt: %v", add)
 	}
 }
+
+func TestIsPDF(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		data []byte
+		want bool
+	}{
+		{"pdf", []byte("%PDF-1.7\n..."), true},
+		{"header after junk", append(make([]byte, 500), []byte("%PDF-1.4")...), true},
+		{"pkpass labelled application/pdf", []byte("PK\x03\x04pass.json"), false},
+		{"empty", nil, false},
+	} {
+		if got := isPDF(c.data); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}
