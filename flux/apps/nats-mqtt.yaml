@@ -32,6 +32,11 @@ metadata:
 spec:
   interval: 30m
   releaseName: nats-mqtt
+  # A rolling restart is ~1m45s per pod (60s lame-duck drain, then JetStream catch-up), past Helm's 5m default for three.
+  timeout: 10m
+  upgrade:
+    remediation:
+      retries: 3
   chart:
     spec:
       chart: nats
