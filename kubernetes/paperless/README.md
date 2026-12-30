@@ -66,6 +66,17 @@ the share stays as the untagged default.
 The printer does not create folders, so make them first, writable by the SMB
 `scanner` user.
 
+## From a phone (no email ingest)
+
+Use [Swift Paperless](https://github.com/paulgessinger/swift-paperless) (iOS,
+free): server `https://paperless.tail5f17e.ts.net`, over Tailscale. Share an
+attachment or photo to it and it posts to the API, so the document arrives as
+`api_upload` and gets the same vision OCR and AI metadata as a scan.
+
+Mail fetching was considered and dropped: Google cannot scope IMAP or OAuth
+access to a label, so reading a Workspace mailbox would put a credential for all
+of it in the cluster. If email is ever wanted, use a separate free Gmail account.
+
 ## Upgrading
 
 The gabe565 chart is abandoned (last release `0.24.1`, app 2.14.7), so the image
