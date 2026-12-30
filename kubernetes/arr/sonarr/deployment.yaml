@@ -61,6 +61,20 @@ spec:
               port: 8989
             initialDelaySeconds: 30
             periodSeconds: 10
+          # A failed DB connect at boot parks the app at "waiting for user
+          # intervention" instead of exiting, so only a probe restarts it.
+          startupProbe:
+            httpGet:
+              path: /ping
+              port: 8989
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8989
+            periodSeconds: 30
+            failureThreshold: 3
           resources:
             requests:
               memory: 256Mi
